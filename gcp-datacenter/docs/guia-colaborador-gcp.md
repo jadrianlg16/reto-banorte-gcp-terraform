@@ -296,10 +296,11 @@ el menor costo.
      mientras su plan falle); o `GCP_ENABLED` distinto de `"true"`, que no aplica nada.
 - **Un merge que solo cambia documentación ya no dispara `apply.yml`**: los `paths` del flujo
   excluyen `gcp-datacenter/docs/**` y los `.md` de `gcp-datacenter/`, así que un PR de registro
-  (por ejemplo, de `pendientes-apply.md`) no recorre la cadena. Comprobarlo con el primer merge
-  de ese tipo es el pendiente 144; hasta entonces, revisa en Actions que no se lanzó ninguna
-  ejecución de `apply`. Un merge que toca código sí la dispara, qa y prod incluidos (salvo lo
-  que apague `GCP_DISABLED_ENVS`).
+  (por ejemplo, de `pendientes-apply.md`) no recorre la cadena. Comprobado el 25 nov 2026 con un
+  merge que solo cambió `gcp-datacenter/docs/` (pendiente 144); un `.md` fuera de `docs/` no se
+  ha probado, así que en ese caso revisa en Actions que no se lanzó ninguna ejecución de
+  `apply`. Un merge que toca código sí la dispara (también comprobado), qa y prod incluidos
+  (salvo lo que apague `GCP_DISABLED_ENVS`).
 
 ### E.2 Primera ejecución: Cloud SQL sin Cloud Run
 
@@ -439,7 +440,7 @@ Además:
 - Guarda capturas y los enlaces a las ejecuciones de GitHub Actions, fuera del repositorio si
   muestran correos, IDs o la cuenta de facturación.
 - Los registros van en tu rama `verif/<AAAA-MM-DD>` y entran por PR. Nada directo a `main`. Un
-  merge de solo documentación no debe disparar `apply.yml` (sección E.1, pendiente 144); uno que
+  merge de solo documentación no dispara `apply.yml` (sección E.1, pendiente 144); uno que
   toque código sí.
 - Las pruebas de integración (Terratest) son opcionales y cuestan:
   [`tests/README.md`](../tests/README.md).

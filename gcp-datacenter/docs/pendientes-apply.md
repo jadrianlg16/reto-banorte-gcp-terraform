@@ -1460,6 +1460,10 @@ Si falla: si un cambio de código no lo dispara, lanzar `apply.yml` a mano (`wor
 y corregir la lista; si lo dispara un cambio de solo documentación, el apply da "sin cambios"
 (propuesta).
 
+Verificado el 2026-11-25 con `gh api "repos/{owner}/{repo}/actions/runs?head_sha=de1e77c93d8d731dbd6c9a7721aef93550e2369b"`: el merge del PR 2 (`de1e77c`, 18:16:15 UTC), que solo cambió dos archivos de `gcp-datacenter/docs/` y `CLAUDE.md`, no lanzó ninguna ejecución (`total=0` a las 18:18:23 UTC). Los dos archivos coinciden con las dos exclusiones, así que no distingue cuál actuó; un `.md` fuera de `docs/` (por ejemplo un README de módulo) no se probó.
+
+Verificado el 2026-11-25 con `gh api "repos/{owner}/{repo}/actions/workflows/apply.yml/runs?per_page=3"`: el merge del PR 1 (`7b1e4d5`, con `.tf` y flujos) sí disparó `apply.yml` por `push` (ejecución 45665085596, en verde; los trabajos de GCP se omitieron porque `GCP_ENABLED` no existía).
+
 **145. Omisiones `[sin-organizacion]` de Terratest.**
 Qué: con `TERRATEST_ORG_ID` vacío: que `TestOrg` y `TestVPCSC` se omitan con la marca
 `[sin-organizacion]` en el motivo, que `scripts/go-test-report.sh` las liste sin contarlas
