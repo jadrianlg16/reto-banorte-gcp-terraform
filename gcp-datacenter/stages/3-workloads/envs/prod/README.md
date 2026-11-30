@@ -148,9 +148,10 @@ Solo dev y qa: se rechaza en prod y con `enable_dr`. Por defecto está apagado; 
 (`America/Monterrey`). Con `enabled = true` los trabajos usan la cuenta
 `<prefix>-<env>-<app>-sched`, que `1-base` crea con el rol personalizado del apagado si
 `off_hours_environments` de `1-base` incluye el entorno (una postcondición exige que exista). El
-rol va sin condición, así que esa cuenta también podría detener la instancia o cambiar los pools
-de otro entorno del proyecto; sus trabajos solo apuntan a los de su entorno (riesgo aceptado,
-ADR 0029 §3). Qué hace (`off_hours.tf`):
+rol va condicionado a la instancia `<prefix>-<env>-data-` y a los clústeres `<prefix>-<env>-` de
+su entorno (`local.off_hours_condition` de `stages/1-base/runtime_accounts.tf`, ADR 0029 §3);
+que la condición deje correr los trabajos y niegue los de otro entorno es HYPOTHESIS (punto 157).
+Qué hace (`off_hours.tf`):
 
 | Recurso | Qué pasa fuera del horario | Cómo |
 |---|---|---|
