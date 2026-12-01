@@ -154,6 +154,8 @@ mínimo (propuesta).
 
 Verificado el 2026-12-01 con `gcloud compute project-info describe` y `gcloud compute regions describe us-central1` / `us-east4` (`--flatten=quotas`), recién habilitada Compute Engine en un proyecto nuevo sin organización: `NETWORKS` 5 (en uso 1, la red `default`); `CPUS_ALL_REGIONS` 32; `IN_USE_ADDRESSES` y `STATIC_ADDRESSES` 8 globales y 8 por región; `FORWARDING_RULES` 15; `URL_MAPS`, `TARGET_HTTPS_PROXIES`, `SSL_CERTIFICATES` y `SECURITY_POLICIES` 10; `BACKEND_SERVICES` 50; `GPUS_ALL_REGIONS` 0; en cada región, `CPUS` 200, `E2_CPUS` 24, `INSTANCES` 24 y `SSD_TOTAL_GB` 500. Las cinco VPC del diseño solo caben si se borra `default` (5 de 5, sin margen). Esa salida no trae peerings por red, routers, túneles de VPN ni instancias de Cloud SQL: falta revisarlos en la consola y decidir si se pide aumento de `NETWORKS` e `IN_USE_ADDRESSES`.
 
+Verificado el 2026-12-01 con `gcloud compute networks list`, `firewall-rules list`, `routes list` y `project-info describe` después del runbook 01, paso 3: la red `default` apareció al habilitar Compute Engine (se cierra el HYPOTHESIS del paso) con cuatro reglas (`default-allow-icmp`, `-ssh` y `-rdp` desde `0.0.0.0/0`, e `-internal`); borradas las reglas y la red, quedan 0 redes, 0 reglas y 0 rutas, y `NETWORKS` en uso 0 de 5. Con la cuenta de facturación en prueba gratuita no se pueden pedir aumentos de cuota, así que las cinco VPC del diseño (hub, `onprem-sim` y tres spokes) usan el límite entero.
+
 **10. Tiempo del despliegue 0 → 3.**
 Qué: duración total frente al objetivo de 90 minutos.
 Dónde: `apply.yml` (`1-base`, el hub y, por entorno, el spoke y `3-workloads`) más la etapa 0
