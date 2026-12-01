@@ -152,6 +152,8 @@ colaborador pide revisarlas antes de `0-bootstrap`.
 Si falla: pedir aumento de cuota antes del apply de prod; mientras tanto, dev y qa en modo
 mínimo (propuesta).
 
+Verificado el 2026-12-01 con `gcloud compute project-info describe` y `gcloud compute regions describe us-central1` / `us-east4` (`--flatten=quotas`), recién habilitada Compute Engine en un proyecto nuevo sin organización: `NETWORKS` 5 (en uso 1, la red `default`); `CPUS_ALL_REGIONS` 32; `IN_USE_ADDRESSES` y `STATIC_ADDRESSES` 8 globales y 8 por región; `FORWARDING_RULES` 15; `URL_MAPS`, `TARGET_HTTPS_PROXIES`, `SSL_CERTIFICATES` y `SECURITY_POLICIES` 10; `BACKEND_SERVICES` 50; `GPUS_ALL_REGIONS` 0; en cada región, `CPUS` 200, `E2_CPUS` 24, `INSTANCES` 24 y `SSD_TOTAL_GB` 500. Las cinco VPC del diseño solo caben si se borra `default` (5 de 5, sin margen). Esa salida no trae peerings por red, routers, túneles de VPN ni instancias de Cloud SQL: falta revisarlos en la consola y decidir si se pide aumento de `NETWORKS` e `IN_USE_ADDRESSES`.
+
 **10. Tiempo del despliegue 0 → 3.**
 Qué: duración total frente al objetivo de 90 minutos.
 Dónde: `apply.yml` (`1-base`, el hub y, por entorno, el spoke y `3-workloads`) más la etapa 0
@@ -277,6 +279,8 @@ Dónde: `stages/0-bootstrap/providers.tf:5`.
 Si falla: `gcloud services enable` de la API que falte antes del primer plan (lo dice el
 código). Si una API rechaza las credenciales de usuario por el proyecto de cuota,
 `gcloud auth application-default set-quota-project <proyecto>` (propuesta; runbook 01).
+
+Verificado el 2026-12-01 con `gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com storage.googleapis.com`: en un proyecto nuevo `serviceusage` y `storage` ya venían habilitadas y `cloudresourcemanager` no; quedaron las tres. Con `core/project` ya en el proyecto, `gcloud auth application-default login` lo dejó solo como proyecto de cuota de las credenciales de aplicación ("Quota project ... was added to ADC"). Falta el primer plan de la etapa 0 para cerrar el punto.
 
 **23. SCC activo antes de la notificación de `1-base` (HYPOTHESIS).**
 Qué: `google_scc_v2_project_notification_config` probablemente falla si SCC no está activado en
@@ -958,6 +962,8 @@ Dónde: `stages/0-bootstrap/deny_policy.tf:200`; interruptor `enable_deny_policy
 Si falla: sin indicación en el código. Sin `denyAdmin`, darlo a la persona en el proyecto y
 repetir (runbook 01); si la API no acepta el proyecto, `enable_deny_policy = false` y la
 protección queda como en el punto 90 (propuesta).
+
+Falló el 2026-12-01 con `gcloud projects add-iam-policy-binding <ID> --member="user:<correo>" --role="roles/iam.denyAdmin"` (como `owner`, en un proyecto sin organización): `INVALID_ARGUMENT: Role roles/iam.denyAdmin is not supported for this resource.` Tampoco lo sustituye un rol personalizado: `gcloud iam list-testable-permissions //cloudresourcemanager.googleapis.com/projects/<ID> --filter="name:iam.denypolicies"` da `NOT_SUPPORTED` para `create`, `update`, `delete` y `replace`. La documentación de Google pide Deny Admin sobre la organización ([deny-access](https://docs.cloud.google.com/iam/docs/deny-access), consultada el 2026-12-01). Sin organización nadie puede crear la política: la etapa 0 se aplica con `enable_deny_policy = false` y la protección queda como en el punto 90.
 
 **94. Agentes de servicio creados en la etapa 0.**
 Qué: que `generateServiceIdentity` acepte cada servicio de `service_identity_services`
