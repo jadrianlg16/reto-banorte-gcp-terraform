@@ -2,8 +2,8 @@
 
 Arranque del proyecto único (ADR 0029 §2). La corre **una sola vez** una persona, a mano; después
 todo lo hace el pipeline con las nueve cuentas que crea esta etapa. El proyecto ya existe: lo
-crea una persona con la consola o `gcloud`, lo liga a una cuenta de facturación de pago y entra
-aquí como `project_id`. Ninguna raíz crea ni borra el proyecto.
+crea una persona con la consola o `gcloud`, lo liga a una cuenta de facturación (la prueba
+gratuita alcanza para el despliegue mínimo) y entra aquí como `project_id`. Ninguna raíz crea ni borra el proyecto.
 
 ## Qué crea
 
@@ -116,17 +116,19 @@ protegido con una etiqueta, porque las condiciones de denegación solo reconocen
   servicio (`iam.googleapis.com/serviceAccountKeys.create`). Sin organización no existe la
   política `iam.disableServiceAccountKeyCreation`, y el pipeline usa WIF. No tiene excepción
   porque ninguna variable identifica a quien administra esta etapa; esa persona puede quitar la
-  regla con `roles/iam.denyAdmin`.
+  regla con `roles/iam.denyAdmin`, que se da en la organización.
 - Las reglas 1 y 2 se niegan a las nueve cuentas. Nada niega los objetos del estado, el proyecto
   de cuota ni `projects.setIamPolicy` (la concesión delegada lo necesita).
 
 Límites: `iam.serviceAccounts.createTagBinding`/`deleteTagBinding` y
 `cloudkms.keyRings.deleteTagBinding` no se pueden negar. Por eso `tf-base` usa
 `TfServiceAccountManager` en lugar de `iam.serviceAccountAdmin` y no tiene `tagUser`.
-Si las etiquetas no funcionan en el proyecto (HYPOTHESIS sin organización),
-`enable_protection_tags = false` quita la regla 1 (quedan las reglas 2, 3 y 4) y la protección
-de lo etiquetado queda en los roles condicionados. `enable_deny_policy = false` quita la política (quien aplica necesita
-`roles/iam.denyAdmin`).
+`enable_protection_tags = false` quita la etiqueta y la regla 1 (quedan las reglas 2, 3 y 4) y la
+protección de lo etiquetado queda en los roles condicionados. `enable_deny_policy = false` quita
+la política entera. Quien aplica la política necesita `roles/iam.denyAdmin`, que solo se da en la
+organización: en un proyecto sin organización van las dos en `false` (falló el 2026-12-01,
+punto 93 de [`pendientes-apply.md`](../../docs/pendientes-apply.md); riesgo aceptado en el
+ADR 0029 §5).
 
 ## Workload Identity Federation
 
@@ -165,8 +167,8 @@ destruyen, el mismo ID no se puede reusar hasta que venzan.
 ## Cómo se ejecuta
 
 Requisitos de quien la corre (con `gcloud auth application-default login`): `roles/owner` en el
-proyecto, `roles/iam.denyAdmin` (la política de denegación; `owner` no lo incluye) y
-`roles/billing.costsManager` en la cuenta de facturación (presupuesto). Con `org_id`, además
+proyecto, `roles/iam.denyAdmin` en la organización (solo con `enable_deny_policy = true`; `owner`
+no lo incluye) y `roles/billing.costsManager` en la cuenta de facturación (presupuesto). Con `org_id`, además
 `roles/orgpolicy.policyAdmin` en la organización (esta etapa crea las políticas de organización
 del proyecto); con `access_policy_id`, `roles/accesscontextmanager.policyAdmin` en la
 organización (o `policyEditor` sobre la política) para crear el perímetro. Las políticas de

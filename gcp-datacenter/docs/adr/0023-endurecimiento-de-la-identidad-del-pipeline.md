@@ -37,6 +37,12 @@ Enmendado una tercera vez el 2026-11-24, con el arreglo de la re-revisión de se
   `backupdr.admin` van condicionados a los recursos de su entorno (N1 y N2);
 - Conftest rechaza todo IAM de proyecto y de cuentas de servicio en las raíces de entorno (N5).
 
+Enmendado el 2026-12-02: sin organización no hay política de denegación. En un proyecto sin
+organización `roles/iam.denyAdmin` no se puede dar (falló el 2026-12-01, punto 93), así que el
+proyecto real se aplicó con `enable_deny_policy = false` y `enable_protection_tags = false`. Los
+otros tres principios siguen. Lo que se pierde, lo que queda y el riesgo aceptado están en la
+enmienda del [ADR 0029](0029-un-solo-proyecto.md) §5.
+
 El texto de abajo describe el diseño vigente; el de varios proyectos vive en la rama
 `archivo/multiproyecto`.
 
@@ -136,8 +142,9 @@ admitía IAM de proyecto en las raíces de entorno.
      quita la regla con `roles/iam.denyAdmin` y lo registra (ADR 0029 §5; punto 155).
 
   Una denegación se impone a cualquier permiso concedido. Quien aplica `0-bootstrap` necesita
-  `roles/iam.denyAdmin` en el proyecto. `enable_protection_tags` y `enable_deny_policy` (ambas
-  `true` por defecto) permiten apagarlas si no funcionan sin organización.
+  `roles/iam.denyAdmin`, que solo se da en la organización. `enable_protection_tags` y
+  `enable_deny_policy` (ambas `true` por defecto) las apagan: sin organización van las dos en
+  `false` (punto 93).
 - **Roles de proyecto solo desde `0-bootstrap`, con condiciones**
   ([atributos](https://docs.cloud.google.com/iam/docs/conditions-resource-attributes)). Ninguna
   raíz de entorno da roles de proyecto (regla de recursos únicos, contrato §7.5). Lista completa
@@ -212,12 +219,14 @@ admitía IAM de proyecto en las raíces de entorno.
 
 Riesgos residuales (análisis de la documentación de Google, sin probar en GCP):
 
-- **Las etiquetas y la denegación en un proyecto sin organización son HYPOTHESIS**
-  (`VERIFICAR-EN-APPLY` en `deny_policy.tf`, puntos 90 a 93). Si no funcionan, la protección queda
-  en que ninguna cuenta tiene `storage.admin` sin condición, `iam.serviceAccountAdmin`,
-  `projectIamAdmin` sin condición ni `tagUser`. En ese caso `tf-base`, con `setIamPolicy` sobre
-  cuentas a nivel de proyecto (`<prefix>TfServiceAccountManager`), podría darse acceso a otra
-  cuenta del pipeline.
+- **Sin organización no hay denegación** (falló el 2026-12-01: `roles/iam.denyAdmin` no se
+  puede dar en el proyecto, punto 93). La protección queda en que ninguna cuenta tiene
+  `storage.admin` sin condición, `iam.serviceAccountAdmin`, `projectIamAdmin` sin condición ni
+  `tagUser`. `tf-base`, con `setIamPolicy` sobre cuentas a nivel de proyecto
+  (`<prefix>TfServiceAccountManager`), podría darse acceso a otra cuenta del pipeline y crear
+  llaves (riesgo aceptado, ADR 0029 §5). Que la etiqueta de protección funcione en el bucket, el
+  llavero y las cuentas sigue siendo HYPOTHESIS: no se ha creado (`VERIFICAR-EN-APPLY` en
+  `deny_policy.tf`, puntos 90 a 92).
 - **Algunos permisos no se pueden negar:** `iam.serviceAccounts.createTagBinding` y
   `deleteTagBinding`, `cloudkms.keyRings.deleteTagBinding`, `resourcemanager.tagValueBindings.*` e
   `iam.denypolicies.*`. Ninguna cuenta tiene esos permisos sobre lo protegido ni `iam.denyAdmin`.

@@ -74,13 +74,13 @@ para el proyecto único o si lo reemplazó el ADR 0029.
 | [0020](adr/0020-cloud-run-publico-detras-del-balanceador.md) | Cloud Run detrás del balanceador: entrada fija a "interno y balanceador" y verificación de invocador de IAM desactivada solo con `public_via_load_balancer = true`; nunca `allUsers` | Con organización, `iam.allowedPolicyMemberDomains` impide `allUsers`; sin ella la regla se mantiene por validación del módulo. El control de acceso público queda en el balanceador y Cloud Armor | Aclaración | Enmendado 24 nov |
 | [0021](adr/0021-pruebas-con-terraform-1-11-y-codigo-con-1-9.md) | El código sigue en `>= 1.9`; las pruebas (`*.tftest.hcl`) usan `override_during = plan` y exigen Terraform 1.11 o mayor. `pr.yml` comprueba el código con 1.9.8 sin `terraform test` y todo con 1.16.5 | Las pruebas necesitan valores conocidos en el plan para afirmar sobre atributos calculados; subir el mínimo del código contradiría la convención | Aclaración | Enmendado 24 nov |
 | [0022](adr/0022-estado-y-conmutacion-sin-depender-de-la-region-primaria.md) | Bucket de estado y su llave en la multirregión `US`/`us` (o doble región), segunda HA VPN en la región de DR, balanceador interno uno por región con acceso global y GKE fuera del balanceador externo mientras no haya NEG de DR | La conmutación a DR corre Terraform con la región primaria caída: nada de lo que necesita puede vivir solo ahí | Aclaración | Enmendado 24 nov (2) |
-| [0023](adr/0023-endurecimiento-de-la-identidad-del-pipeline.md) | WIF por IDs numéricos del repositorio y del dueño; las cuentas que escriben solo desde `_terraform-root.yml` en `main`, con `push` o `workflow_dispatch` y su entorno de GitHub (`attribute.deploy`); política de denegación del proyecto con la etiqueta `<prefix>-proteccion` y cuatro reglas (la cuarta, sin llaves de cuentas de servicio para nadie); sin `serviceAccountAdmin` ni `tagUser` de proyecto; cuatro roles personalizados; roles de proyecto de las cuentas solo desde `0-bootstrap`, condicionados por nombre donde el servicio lo admite | Las revisiones encontraron caminos para que una cuenta ampliara su acceso; con los tres entornos en un proyecto, la cuenta de un entorno no debe alcanzar el estado ni las cuentas de otro | Aclaración | Enmendado 24 nov (3) |
+| [0023](adr/0023-endurecimiento-de-la-identidad-del-pipeline.md) | WIF por IDs numéricos del repositorio y del dueño; las cuentas que escriben solo desde `_terraform-root.yml` en `main`, con `push` o `workflow_dispatch` y su entorno de GitHub (`attribute.deploy`); política de denegación del proyecto con la etiqueta `<prefix>-proteccion` y cuatro reglas (la cuarta, sin llaves de cuentas de servicio para nadie), solo con organización; sin `serviceAccountAdmin` ni `tagUser` de proyecto; cuatro roles personalizados; roles de proyecto de las cuentas solo desde `0-bootstrap`, condicionados por nombre donde el servicio lo admite | Las revisiones encontraron caminos para que una cuenta ampliara su acceso; con los tres entornos en un proyecto, la cuenta de un entorno no debe alcanzar el estado ni las cuentas de otro | Aclaración | Enmendado 2 dic |
 | [0024](adr/0024-artifact-registry-y-binary-authorization-por-proyecto.md) | Un repositorio de Artifact Registry multirregional por entorno y aplicación, y una sola política de Binary Authorization del proyecto, en `1-base`, con dos modos: lista de permitidos global (riesgo aceptado: no limita los clústeres de prod a su repositorio) o un atestador por entorno (`binary_authorization_env_attestors`) | GKE y Cloud Run exigen Binary Authorization; la imagen debe sobrevivir a la región primaria; un proyecto tiene una sola política | Aclaración | Enmendado 24 nov (2) |
 | [0025](adr/0025-plan-aprobacion-y-apply-separados.md) | Plan, aprobación y apply separados: plan sin entorno con la cuenta de lectura `tf-read` y `-lock=false`; apply en el entorno de GitHub con la cuenta de la raíz y la misma huella del plan; `common` protegido como `prod`; `plan-gate` y prueba de humo de dev | La aprobación debe ver el plan que se aplica | Aclaración | Enmendado 24 nov |
 | [0026](adr/0026-api-de-google-por-el-vip-restringido-en-todos-los-entornos.md) | `googleapis.com`, `gcr.io`, `pkg.dev` y `run.app` resuelven al VIP de `google_apis_vip` (`restricted` por defecto en los tres entornos) | Imágenes y Cloud Run salían por IP públicas sin pasar por el VIP | Aclaración | Enmendado 24 nov |
 | [0027](adr/0027-desviaciones-aceptadas-del-cis.md) | Desviaciones aceptadas del CIS v5.0 (1.1.3, 1.6, 2.1, 2.3, 2.4, 3.8, 3.9, 3.10 en dev y qa, 4.7, 4.11, 4.12, 6.9), cada una con su riesgo y lo que la cierra; flow logs al 100 % en prod, hub y `onprem-sim` y 0.5 en dev y qa; novena métrica de auditoría para políticas de firewall | El mapa CIS separa lo que falta construir de lo que se decidió no cumplir | Desviación del CIS | Enmendado 24 nov (3) |
 | [0028](adr/0028-apagado-fuera-de-horario-de-dev-y-qa.md) | Apagado fuera de horario opcional de dev y qa (`off_hours_shutdown`, rechazado en prod): Cloud SQL y pools de GKE con trabajos de Cloud Scheduler que llaman a la API; MIG con programa de escalado. El rol mínimo `<prefix>OffHoursScheduler` lo crea `0-bootstrap` y lo publica `1-base`; la cuenta de los trabajos la crea `1-base` en `off_hours_environments`, con el rol condicionado a su entorno | Mitigación de costo de §8, sin deriva falsa en `drift.yml` y sin dar a ninguna cuenta del pipeline permisos para crear roles | Aclaración | Enmendado 24 nov (3) |
-| [0029](adr/0029-un-solo-proyecto.md) | Toda la landing zone en un solo proyecto de GCP: cuatro etapas, organización opcional (la aplica la persona de `0-bootstrap`), nueve cuentas del pipeline, cuentas de ejecución en `1-base`, regla de recursos únicos y destroy sin borrar proyectos; riesgos aceptados: los cuatro residuales de la re-revisión y la lista exacta de roles sin condición | Pedido del cliente en la junta del 23 nov 2026 | Desviación (pedido del cliente) | Enmendado 24 nov (3) |
+| [0029](adr/0029-un-solo-proyecto.md) | Toda la landing zone en un solo proyecto de GCP: cuatro etapas, organización opcional (la aplica la persona de `0-bootstrap`), nueve cuentas del pipeline, cuentas de ejecución en `1-base`, regla de recursos únicos y destroy sin borrar proyectos; riesgos aceptados: los cuatro residuales de la re-revisión y la lista exacta de roles sin condición | Pedido del cliente en la junta del 23 nov 2026 | Desviación (pedido del cliente) | Enmendado 2 dic |
 
 Los ADR 0001, 0002, 0005 a 0010, 0012, 0013, 0015 y 0018 se enmendaron el 21 nov 2026 y el 0009
 otra vez el 23 nov. El 24 nov 2026 se enmendaron para el proyecto único los que dicen
@@ -88,7 +88,9 @@ otra vez el 23 nov. El 24 nov 2026 se enmendaron para el proyecto único los que
 línea de estado de cada uno). Ese mismo día, con el código final de las revisiones de seguridad e
 integración (ramas `r2/*`), se enmendaron otra vez los que dicen "Enmendado 24 nov (2)", y con
 el arreglo de la re-revisión de seguridad (rama `r2/seg2`) una tercera vez los que dicen
-"Enmendado 24 nov (3)".
+"Enmendado 24 nov (3)". El 2026-12-02, al aplicar `0-bootstrap` en un proyecto sin organización,
+se enmendaron el 0023 y el 0029 ("Enmendado 2 dic"): sin organización no hay política de
+denegación ([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md)).
 
 ### 2.1 Decisiones de construcción sobre el ADR 0029
 
@@ -240,8 +242,8 @@ Dominios:
 | `ops` | Logs, monitoreo, alertas, estado, presupuesto |
 | `bkp` | Respaldo y DR |
 
-Proyecto: uno solo. Lo crea una persona, lo liga a una cuenta de facturación de pago y entra a
-todas las raíces como `project_id`; ninguna raíz crea ni borra proyectos (ADR 0029 §1). Los
+Proyecto: uno solo. Lo crea una persona, lo liga a una cuenta de facturación (la prueba gratuita
+alcanza para el despliegue mínimo y no admite aumentos de cuota) y entra a todas las raíces como `project_id`; ninguna raíz crea ni borra proyectos (ADR 0029 §1). Los
 nombres de bucket son globales: `0-bootstrap` y `1-base` aceptan `name_suffix` (hasta 8
 minúsculas o dígitos, vacío por defecto) que se agrega al bucket de estado y al de logs.
 
@@ -582,8 +584,10 @@ etiqueta, porque las condiciones de denegación solo admiten funciones de etique
      (`VERIFICAR-EN-APPLY`, punto 155). Que la regla impida también subir una llave pública es
      HYPOTHESIS: la documentación de la subida no nombra el permiso que pide. Con organización,
      la subida la bloquearía `iam.disableServiceAccountKeyUpload`, que `modules/org` no aplica.
-- Quien aplica `0-bootstrap` necesita `roles/iam.denyAdmin` en el proyecto (el rol `owner` no lo
-  incluye; `VERIFICAR-EN-APPLY`).
+- Quien aplica `0-bootstrap` necesita `roles/iam.denyAdmin` en la organización (el rol `owner`
+  no lo incluye). En un proyecto sin organización no se puede dar (falló el 2026-12-01, punto
+  93): la etapa va con `enable_deny_policy = false` y `enable_protection_tags = false`, sin
+  ninguna de las cuatro reglas (riesgo aceptado, ADR 0029 §5).
 
 Límites conocidos: `iam.serviceAccounts.createTagBinding`/`deleteTagBinding`,
 `cloudkms.keyRings.deleteTagBinding` y `resourcemanager.tagValueBindings.*` no se pueden negar

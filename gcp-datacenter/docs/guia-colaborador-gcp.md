@@ -7,8 +7,9 @@ seguir a mano o con Claude Code (al final está el prompt).
 
 Toda la landing zone vive en **un solo proyecto** de GCP
 (ADR [0029](adr/0029-un-solo-proyecto.md)). No hace falta organización ni dominio: basta una
-cuenta de Google con facturación de pago. El diseño anterior, de varios proyectos, está en la rama
-`archivo/multiproyecto`.
+cuenta de Google con facturación; la prueba gratuita alcanza para el despliegue mínimo
+([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md)). El diseño anterior, de varios
+proyectos, está en la rama `archivo/multiproyecto`.
 
 **Estado de partida:** el código está construido y pasa las revisiones que corren sin GCP.
 **Nada se ha desplegado nunca.** El primer despliegue es una prueba: es normal que algo falle.
@@ -47,15 +48,17 @@ Documentos que vas a usar (rutas relativas a `gcp-datacenter/`):
 
 ## A. Crear el proyecto (sin organización)
 
-1. **Cuenta de facturación de pago.** Según Google, con la prueba gratuita no se pueden pedir
-   aumentos de cuota ([funciones de la prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features)),
-   y los tres entornos comparten las cuotas de un solo proyecto (ADR 0029 §10).
+1. **Cuenta de facturación.** La prueba gratuita sirve para el despliegue mínimo, pero según
+   Google no admite aumentos de cuota ([funciones de la prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features)),
+   y los tres entornos comparten las cuotas de un solo proyecto (ADR 0029 §10). Qué cabe en ella
+   y qué se apaga: [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md).
 2. **El proyecto.** Lo creas tú, con la consola o con `gcloud`, y lo ligas a esa facturación:
    [runbook 01](runbooks/01-arranque-etapa-0.md), paso 1. Ninguna raíz de Terraform lo crea ni lo
    borra. Tu cuenta queda como `owner`: eres la única persona con permisos de escritura; todos los
    demás leen.
 3. **El primer día:** cuotas (paso 2), red `default` (paso 3) y APIs mínimas (paso 4) del mismo
-   runbook. Pide los aumentos de cuota que hagan falta en cuanto los veas: tardan.
+   runbook. Con cuenta de pago, pide los aumentos de cuota que hagan falta en cuanto los veas:
+   tardan. En prueba gratuita no se pueden pedir.
 
 **Si existe una organización** (dominio con Cloud Identity), aprovéchala así:
 
@@ -126,13 +129,14 @@ al bucket que se crea, sacar las salidas y activar SCC en el proyecto.
 - **`onprem_dns_vm`** (por defecto `false`): déjalo así en la rebanada. Si después quieres la VM
   DNS de prueba de `onprem-sim` (sección F), se pone en `true` y se vuelve a aplicar
   `0-bootstrap`: le da a la cuenta del hub el rol para crear VM.
-- **`enable_protection_tags` y `enable_deny_policy` en `true`.** El segundo exige que tengas
-  `roles/iam.denyAdmin` en el proyecto (runbook 01, paso 1). Si un apply demuestra que las
-  etiquetas no funcionan en el proyecto, pon `enable_protection_tags = false` y anótalo en
-  `pendientes-apply.md`: de la política de denegación quedan las tres reglas sin etiqueta
-  (tokens, WIF, roles, llaves, servicios y borrar el proyecto; valores de secretos; y llaves de
-  cuentas de servicio para todos; runbook 01, paso 5). La regla 4 te niega también a ti crear
-  llaves de cuentas de servicio; si alguna vez necesitas una, la quitas con `iam.denyAdmin`.
+- **`enable_protection_tags` y `enable_deny_policy` en `false` sin organización.** La política
+  de denegación exige `roles/iam.denyAdmin`, que en un proyecto sin organización no se puede dar
+  (pendiente 93, falló el 2026-12-01), y sin ella la etiqueta no protege nada. Así no queda
+  ninguna de las cuatro reglas de la denegación (riesgo aceptado, ADR 0029 §5). Con
+  organización, las dos van en `true` y el rol se da en la organización (runbook 01, paso 1); si
+  un apply demuestra que las etiquetas no funcionan, `enable_protection_tags = false` deja las
+  tres reglas sin etiqueta (runbook 01, paso 5). Con la regla 4, nadie, tampoco tú, crea llaves
+  de cuentas de servicio; si alguna vez hace falta una, se quita con `iam.denyAdmin`.
 - **Nivel de SCC:** Standard no tiene cargo según la
   [página de precios de SCC](https://cloud.google.com/security-command-center/pricing) (citada en
   [`estimacion-de-costos.md`](estimacion-de-costos.md)). Casi todos los detectores con mapeo CIS
@@ -249,6 +253,8 @@ fuera del repositorio):
   24 nov 2026 sobre una copia del repositorio) o con la imagen real (E.3).
 - `enable_backup = false` en dev, para que el destroy de la sección I no lo frene la bóveda de
   respaldos.
+- Las llaves de qa y prod sin cómputo (sección F) llevan además `lb_backend_paths: {}` y, en
+  prod, `gke_node_pools: {}`, y `enable_backup: false` si el proyecto se va a borrar al terminar.
 - `off_hours_shutdown` apagado durante las pruebas: con Cloud SQL detenida de noche, la prueba de
   humo de dev falla a propósito. Probar el apagado son los puntos 70 a 81 de los pendientes.
 - `domain_names`: el certificado administrado del balanceador solo se emite si el dominio apunta a
@@ -384,6 +390,31 @@ Con la rebanada en verde ([plan de rediseño](plan-rediseno-un-proyecto.md), R5)
    `enable_*` en `false` salvo lo que se quiera mostrar, y en prod `enable_dr = false` también en
    `stages/2-networks/envs/prod`. Cloud SQL se crea siempre. Publica antes la imagen en los
    repositorios de qa y prod si vas a encender Cloud Run.
+
+   Sin cómputo, vacía también lo que los ejemplos traen para él: `lb_backend_paths: {}` en qa y
+   prod y `gke_node_pools: {}` en prod, como las pruebas sin cómputo
+   (`stages/3-workloads/envs/prod/tests/workloads.tftest.hcl:886-898`; que sin vaciarlos el plan
+   falle es HYPOTHESIS). Si el proyecto se va a borrar al terminar, `enable_backup: false`
+   también en prod: la bóveda de Backup and DR pone un gravamen en el proyecto mientras tenga
+   respaldos retenidos (punto 86). Las llaves de `3-workloads` de qa y prod sin cómputo:
+
+   ```json
+   "stages/3-workloads/envs/qa": {
+     "enable_cloud_run": false, "cloud_run_image": null, "enable_mig": false, "mig_image": null,
+     "enable_memorystore": false, "enable_backup": false, "lb_backend_paths": {},
+     "off_hours_shutdown": { "enabled": false },
+     "domain_names": ["<dominio-qa>"], "notification_emails": ["<correo-del-equipo>"]
+   },
+   "stages/3-workloads/envs/prod": {
+     "enable_dr": false, "enable_gke": false, "gke_authenticator_security_group": null,
+     "gke_node_pools": {}, "enable_mig": false, "mig_image": null,
+     "enable_cloud_run": false, "cloud_run_image": null,
+     "enable_filestore": false, "enable_memorystore": false,
+     "enable_internal_lb": false, "internal_domain_names": [],
+     "enable_backup": false, "lb_backend_paths": {},
+     "domain_names": ["<dominio-prod>"], "notification_emails": ["<correo-del-equipo>"]
+   }
+   ```
 2. **Antes de desplegar prod, decide cómo vas a apagarlo:** prod no tiene flujo de destroy y su
    Cloud SQL exige `deletion_protection = true` (sección I).
 3. Quita qa de `GCP_DISABLED_ENVS` (`gh variable delete GCP_DISABLED_ENVS`) y lanza `apply.yml`
@@ -449,8 +480,9 @@ Además:
 
 1. Copia el error completo, no solo la última línea, y el nombre del trabajo y la raíz.
 2. Búscalo en `pendientes-apply.md`: muchos puntos ya dicen qué hacer si fallan.
-3. Problema de cuota: pide el aumento en la consola (IAM y administración → Cuotas) y lanza
-   `apply.yml` otra vez.
+3. Problema de cuota: con cuenta de pago, pide el aumento en la consola (IAM y administración →
+   Cuotas) y lanza `apply.yml` otra vez. En prueba gratuita no se puede: apaga algo para que
+   quepa ([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §1.2).
 4. Timeout al descargar proveedores del registro de Terraform: vuelve a correr el trabajo.
 5. Permiso que le falta a una cuenta del pipeline: el diagnóstico primero; el arreglo es un PR a
    `0-bootstrap` (la única raíz que da roles de proyecto a las cuentas) y lo aplicas tú a mano.
@@ -513,16 +545,19 @@ Banorte pidió un video de la ejecución que demuestre dos cosas:
    peerings, la VPN, Cloud Run detrás del balanceador, Cloud SQL con IP privada, KMS, Secret
    Manager, los buckets, las alertas y los logs.
 
-La ejecución que se graba tiene que salir entera en verde, así que es la de la sección F y no la
-rebanada de la sección E, que termina en rojo en `prod / 2-networks` a propósito.
+La ejecución del video tiene que salir entera en verde, así que es una de la cadena completa (la
+de la sección F, o la primera ejecución sin cómputo del [plan de cierre](plan-cierre.md), fase 4)
+y no la rebanada de la sección E, que termina en rojo en `prod / 2-networks` a propósito.
 
 El guion está en [`plan-presentacion-final.md`](plan-presentacion-final.md) §2, con las reglas de
 **qué no mostrar** (la cuenta de facturación, tokens, `terraform.tfvars`, `GCP_TFVARS_JSON`, el
 correo de la cuenta, los miembros `user:` y `group:`, la página de variables del repositorio). Se
-graba en el **ensayo**,
-una ejecución que ya pasó al menos una vez, no la primera. La escena de `0-bootstrap` solo ocurre
-una vez: si se quiere en el video, graba la terminal en la sección C con un perfil limpio y
-recorta lo que esas reglas piden.
+graba **siempre**, también la primera ejecución: grabar no gasta crédito, y una ejecución que
+salió bien sin grabar no se repite. Si la primera sale entera en verde, esa es la escena del
+despliegue. Si falla, se corrige, se relanza grabando, y la escena se arma con la primera
+ejecución que termine completa en verde; la lámina de resultados dice cuántos intentos hubo y qué
+se corrigió ([plan de cierre](plan-cierre.md) §7.4). La escena de `0-bootstrap` solo ocurre una
+vez: graba la terminal en la sección C con un perfil limpio y recorta lo que esas reglas piden.
 
 ---
 
@@ -549,7 +584,8 @@ Lee primero, en este orden:
 5. gcp-datacenter/docs/pendientes-apply.md y gcp-datacenter/docs/backlog.md.
 Después dime en qué sección de la guía estoy y qué sigue, con su costo. Si todavía no tengo
 cuenta de Google Cloud, empieza por ahí: explícame paso a paso cómo crearla y cómo activar una
-cuenta de facturación de pago (sección A de la guía), con la documentación oficial de Google.
+cuenta de facturación (prueba gratuita o de pago; sección A de la guía), con la documentación
+oficial de Google.
 Antes de la sección D, confirma con el dueño el plan de GitHub (sección D.1): con GitHub Free y
 el repositorio privado no hay entornos.
 
