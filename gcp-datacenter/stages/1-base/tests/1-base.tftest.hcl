@@ -171,8 +171,13 @@ run "plan_con_valores_de_ejemplo" {
     condition = alltrue([
       google_artifact_registry_repository_iam_member.run_agent_reader["dev/app"].member == "serviceAccount:service-222222222222@serverless-robot-prod.iam.gserviceaccount.com",
       google_artifact_registry_repository_iam_member.writer["dev/app/serviceAccount:ci-app@example-project-id.iam.gserviceaccount.com"].role == "roles/artifactregistry.writer",
+      length(google_artifact_registry_repository_iam_member.workloads_reader) == 3,
+      google_artifact_registry_repository_iam_member.workloads_reader["prod/app"].repository == "bnt-prod-app",
+      google_artifact_registry_repository_iam_member.workloads_reader["prod/app"].role == "roles/artifactregistry.reader",
+      google_artifact_registry_repository_iam_member.workloads_reader["prod/app"].member == "serviceAccount:bnt-tf-wl-prod@example-project-id.iam.gserviceaccount.com",
+      google_artifact_registry_repository_iam_member.workloads_reader["dev/app"].member == "serviceAccount:bnt-tf-wl-dev@example-project-id.iam.gserviceaccount.com",
     ])
-    error_message = "El agente de Cloud Run lee los repositorios y el publicador escribe solo en el suyo."
+    error_message = "El agente de Cloud Run lee los repositorios, la cuenta de cargas de cada entorno lee solo los de su entorno y el publicador escribe solo en el suyo."
   }
 
   # --- Cuentas de ejecución de los entornos (hallazgos 2 y 4) ---

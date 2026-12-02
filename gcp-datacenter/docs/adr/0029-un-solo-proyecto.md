@@ -522,6 +522,8 @@ Lo que separa a dev, qa y prod:
   - el rol del apagado de cada cuenta `sched`, condicionado a la instancia y los clústeres de su
     entorno;
   - `serviceAccountUser` de `tf-wl-<env>` solo sobre sus cuentas de ejecución;
+  - `artifactregistry.reader` de `tf-wl-<env>` solo sobre los repositorios de su entorno (Cloud
+    Run se lo exige a quien crea el servicio; enmienda del 2026-12-02, punto 42);
   - `tagUser` de `tf-wl-<env>` solo sobre los valores de etiqueta de su spoke.
 - **Workload Identity por clúster:** el pool `<proyecto>.svc.id.goog` es uno para el proyecto, y
   un principal por namespace y cuenta de Kubernetes vale desde cualquier clúster del proyecto

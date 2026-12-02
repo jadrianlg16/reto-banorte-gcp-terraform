@@ -37,7 +37,9 @@ roles de proyecto (hallazgos 2 y 4 de la revisión de seguridad del ADR 0029).
 | `sched` (solo `off_hours_environments`) | el rol `<prefix>OffHoursScheduler`, limitado a la instancia `<prefix>-<env>-data-*` y a los clústeres `<prefix>-<env>-*` | — |
 
 La cuenta de cargas del entorno (`<prefix>-tf-wl-<env>`) recibe `iam.serviceAccountUser` sobre
-`gke-nodes`, `mig`, `run` y `sched` de su entorno, nunca en el proyecto. El enlace de Workload
+`gke-nodes`, `mig`, `run` y `sched` de su entorno, nunca en el proyecto, y
+`artifactregistry.reader` sobre los repositorios de su entorno (`artifacts.tf`): Cloud Run se lo
+exige a quien crea el servicio. El enlace de Workload
 Identity necesita el pool `<proyecto>.svc.id.goog`, que GKE crea con el primer clúster del
 proyecto: `gke_workload_identity_bindings` queda en `false` hasta el primer apply de
 `3-workloads` con `enable_gke` y después se pone en `true`.

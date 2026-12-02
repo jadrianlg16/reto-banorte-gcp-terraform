@@ -467,6 +467,17 @@ imagen pública `us-docker.pkg.dev/cloudrun/container/hello`, que solo pasa si
 Dónde: `stages/1-base/artifacts.tf:163`.
 Si falla: revisar `binary_authorization_allowlist_patterns`. Para separar prod: atestadores por
 entorno (punto 139); los atestadores no los crea el repositorio.
+Falló el 2026-12-02 en `apply.yml` (46958993442), antes de llegar a Binary Authorization:
+`dev / 3-workloads` no pudo crear el servicio de Cloud Run con `hello:1.0.0` de `bnt-dev-app`
+(`Error 403: Permission 'artifactregistry.repositories.downloadArtifacts' denied on resource
+'//artifactregistry.googleapis.com/projects/<ID>/locations/us/repositories/bnt-dev-app'`). El
+registro de auditoría (`gcloud logging read` de `run.googleapis.com` y `CreateService`) muestra a
+`bnt-tf-wl-dev` con `run.services.create` concedido y el 403 en la lectura del repositorio. La
+página "Deploying to Cloud Run" (sección "Required roles") pide Artifact Registry Reader sobre el
+repositorio de la imagen a quien despliega, no solo al agente de servicio. El apply dejó en el
+estado lo que sí creó (piezas del balanceador, usuario IAM de Cloud SQL, verificación de tiempo
+de actividad y su alerta). Corregido en `stages/1-base/artifacts.tf`
+(`workloads_reader`: `tf-wl-<env>` lee solo los repositorios de su entorno).
 
 **43. `networkViewer` en la red compartida basta a la cuenta de cargas (ADR 0023).** Obsoleto por el ADR 0029 (un solo proyecto).
 No hay proyecto de red aparte: `tf-wl-<env>` tiene `compute.networkUser` en el proyecto
