@@ -527,6 +527,16 @@ Dónde: `stages/0-bootstrap/service_accounts.tf:314` (`read_roles`);
 Si falla: agregar a `read_roles` el rol de lectura más chico que falte y volver a aplicar la
 etapa 0 a mano (un permiso que falte hace fallar el plan, no lo debilita); si la prueba falla, qa
 no se aplica.
+Falló el 2026-12-02 con la primera ejecución de `apply.yml` (46824239644, trabajo
+`1-base / plan`): `terraform init` con la cuenta de lectura respondió `Error loading state:
+writing "gs://<bucket>/1-base/default.tflock" failed: googleapi: Error 403 ...
+storage.objects.create`. Causa, comprobada en la fuente de Terraform 1.16.5
+(`internal/backend/remote-state/gcs/backend_state.go:113-121`): cuando el prefijo no tiene
+estado, el backend gcs toma el candado y escribe un estado vacío al inicializarse, aunque el plan
+lleve `-lock=false`. Corregido en `.github/workflows/_terraform-root.yml` (paso `terraform init`
+del plan): si `<prefijo>/default.tfstate` no existe, el plan parte de un backend local vacío y el
+trabajo apply, con la cuenta de la raíz, crea el estado en el bucket. `pr.yml` y `drift.yml`
+siguen necesitando que el estado exista, lo que se cumple después del primer apply.
 Detalle (todo HYPOTHESIS salvo lo que dice "comprobado"):
 - Comprobado en el código: `networkmanagement.googleapis.com` la habilita `0-bootstrap`
   (`stages/0-bootstrap/main.tf:58`) y las Connectivity Tests se crean en el proyecto único.
