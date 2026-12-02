@@ -1,4 +1,4 @@
-# PRUEBA DE POLÍTICA: NO INTEGRAR. PR de demostración (escena 2 del video,
+# Prueba de política, NO INTEGRAR. PR de demostración (escena 2 del video,
 # docs/plan-presentacion-final.md §2). El cambio pasa las revisiones estáticas (fmt, validate,
 # tflint, checkov) y el plan se publica en el PR, pero viola dos reglas de Conftest sobre el plan:
 # - resource_locations: una dirección en europe-west1, fuera de us-central1 y us-east4;
