@@ -2,7 +2,8 @@
 
 Equipo 2, TC3003B, socio formador Banorte. Qué cambió del diseño para desplegarlo en el proyecto
 real del equipo: un proyecto de GCP **sin organización**, ligado a una cuenta de facturación en
-**prueba gratuita**, en MXN. Escrito el 2026-12-02 sobre el código de `main` en `92e2705` (PR #7).
+**prueba gratuita**, en MXN. Escrito el 2026-12-02 sobre el código de `main` en `92e2705` (PR #7)
+y actualizado el mismo día, después del despliegue, sobre `679ead0` (PR #15).
 El diseño de un solo proyecto está en el [ADR 0029](adr/0029-un-solo-proyecto.md); el plan de
 trabajo de estos días, en [`plan-cierre.md`](plan-cierre.md); el registro de lo comprobado, en
 [`pendientes-apply.md`](pendientes-apply.md). Este documento no los reemplaza: junta en un lugar
@@ -11,20 +12,43 @@ las limitaciones, lo que se cambió por ellas y lo que cubre el resultado.
 Convenciones:
 
 - Lo comprobado lleva fecha y comando o fuente; lo que no, **HYPOTHESIS**.
-- Lo que depende de las ejecuciones del 2 dic (apply de las etapas 1 a 3, Cloud Run y
-  balanceadores, `drift.yml`, el PR bloqueado por una política y el destroy de dev) queda como
-  "diseñado", con un comentario `PENDIENTE-RESULTADO` que dice qué falta registrar.
+- Los números de ejecución son de GitHub Actions (`apply.yml` salvo que se diga otro flujo); las
+  horas, locales (UTC−6). Las duraciones salen de `createdAt` y `updatedAt` de `gh run view`.
+- Quedan dos resultados por registrar, con un comentario `PENDIENTE-RESULTADO`: el destroy de dev
+  y el PR bloqueado por una política (§4.1).
 - La especificación de Banorte se cita por sección, sin copiar su texto (contrato §1, regla 7).
 - Rutas relativas a `gcp-datacenter/`, salvo las que empiezan con `.github/`.
 
 Contenido:
 
+0. [En resumen: limitaciones y cambios, de punta a punta](#0-en-resumen-limitaciones-y-cambios-de-punta-a-punta)
 1. [Limitaciones y su efecto en el diseño](#1-limitaciones-y-su-efecto-en-el-diseño)
 2. [Qué se cambió en cada etapa y por qué](#2-qué-se-cambió-en-cada-etapa-y-por-qué)
 3. [Cómo cambió el plan](#3-cómo-cambió-el-plan)
 4. [Cobertura de la especificación](#4-cobertura-de-la-especificación)
 5. [Huecos que no tienen lugar hoy](#5-huecos-que-no-tienen-lugar-hoy)
 6. [Hechos comprobados](#6-hechos-comprobados)
+
+---
+
+## 0. En resumen: limitaciones y cambios, de punta a punta
+
+El diseño pasó por cuatro recortes. Ninguno borró código: lo que no cabe se apaga con una
+variable (`enable_*`, `org_id`), así que con una organización y una cuenta de pago el mismo
+código enciende el diseño completo.
+
+| Paso | Qué cambió | Por qué | Detalle |
+|---|---|---|---|
+| 1. Diseño de la especificación (20 nov) | Organización, carpetas, proyecto semilla, varios proyectos y seis etapas | Es la estructura que pide la especificación | §3; rama `archivo/multiproyecto` |
+| 2. Un solo proyecto (24 nov) | Cuatro etapas (`0-bootstrap`, `1-base`, `2-networks`, `3-workloads`); una VPC por entorno con peering al hub; sin Shared VPC, carpetas ni firewall jerárquico | Pedido de Banorte en la junta del 23 nov; en un proyecto suelto esas piezas no existen | ADR 0029; §3 |
+| 3. Proyecto real sin organización y en prueba gratuita (1 dic) | Sin políticas de organización, VPC-SC, política de denegación, grupos ni GKE. Red `default` borrada para que quepan las cinco VPC. Escenario B: sin MIG, Filestore, Memorystore, balanceador interno, Backup and DR ni DR. Balanceador y Cloud Armor solo en dev y prod. Presupuesto con `EXCLUDE_ALL_CREDITS` | Sin organización no hay Deny Admin ni dominio; en prueba gratuita las cuotas no se aumentan (`NETWORKS` 5, reglas con expresión de Cloud Armor 20) y el crédito es de 5,605.01 MXN; la bóveda de respaldos frenaría el borrado del proyecto | §1, §2.1 a §2.4 |
+| 4. Despliegue real (2 dic) | Siete PR de arreglo (#8 y #10 a #15) y dos cambios de valores (Cloud Run en dev y prod; dominios de sslip.io) | Cada uno corrige algo que solo GCP podía mostrar: estado vacío del primer plan, nombre del servicio de auditoría de Cloud SQL, prueba de humo, diferencias perpetuas del tablero y de Cloud Run, permiso para leer la imagen, reemplazo de la verificación de disponibilidad, región en URL en Conftest y formas de Cloud Asset. Una cuota que no estaba en la lista (cuentas de servicio por minuto) solo pidió volver a correr | §2, §3, §6 |
+
+Resultado al 2026-12-02: las cuatro etapas aplicadas en el proyecto, con las etapas 1 a 3 solo
+por el pipeline; Cloud Run detrás del balanceador con certificado válido en dev y prod; `drift.yml`
+sin cambios y sin recursos no administrados (§4 y §6). Falta el destroy de dev, el PR bloqueado
+por una política, borrar el proyecto el 3 dic y volver el repositorio a privado (`plan-cierre.md`,
+fases 6 y 8).
 
 ---
 
@@ -35,7 +59,7 @@ Contenido:
 | Limitación | Fuente | Efecto en el diseño |
 |---|---|---|
 | Programa de 90 días con crédito. Mientras la cuenta esté en prueba no se pueden pedir aumentos de cuota, agregar GPU a las VM ni crear VM de Windows Server. Si se acaba el crédito o pasan los 90 días sin pasar a cuenta de pago, los recursos se detienen | [Funciones de la prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features), consultada el 2026-12-02 | Todo tiene que caber en las cuotas por defecto (§1.2). No se pasa a cuenta de pago (decisión D12 de `plan-cierre.md`): la prueba es un tope de gasto; si algo queda encendido por error, no hay cargo |
-| Crédito de 5,605.01 MXN, 100 % disponible, vigente del 2026-11-26 al 2027-02-25 | Leído el 2026-12-01 en la consola (Facturación → Créditos) por el dueño de la cuenta | Alcanza para el despliegue mínimo: el escenario B cuesta unos 60 a 85 USD en tres días (`plan-cierre.md` §1.3; precios de lista del 2026-11-23, estimación y no factura). La equivalencia en USD depende del tipo de cambio del día (HYPOTHESIS) |
+| Crédito de 5,605.01 MXN, 100 % disponible, vigente del 2026-11-26 al 2027-02-25 | Leído el 2026-12-01 en la consola (Facturación → Créditos) por el dueño de la cuenta | Alcanza para el despliegue mínimo: el escenario B cuesta unos 60 a 85 USD en tres días (`plan-cierre.md` §1.3; precios de lista del 2026-11-23, estimación y no factura). La equivalencia en USD depende del tipo de cambio del día (HYPOTHESIS). El gasto real del 2 dic no está registrado en el repositorio |
 | La cuenta está en MXN | `plan-cierre.md`, versión revisada | `budget_amount` va en la moneda de la cuenta (`stages/0-bootstrap/variables.tf:265`): el presupuesto se escribe en pesos |
 | Un presupuesto cuenta los créditos como ahorro: el gasto real se calcula ya descontados, y si el costo después del ahorro no llega al umbral no se manda la alerta | [Presupuestos](https://docs.cloud.google.com/billing/docs/how-to/budgets), consultada el 2026-12-02 | Con `INCLUDE_ALL_CREDITS` el gasto medido quedaría en 0 mientras dure el crédito y el presupuesto no avisaría nunca. Se cambió a `EXCLUDE_ALL_CREDITS`, que mide el costo antes de créditos (PR #6, commit `5f2435a`, `stages/0-bootstrap/main.tf:283`) |
 
@@ -45,29 +69,31 @@ Leídas el 2026-12-01 con `gcloud compute project-info describe` y `gcloud compu
 describe us-central1` / `us-east4` (`--flatten=quotas`) y registradas en el punto 9 de
 [`pendientes-apply.md`](pendientes-apply.md). En prueba gratuita no se pueden aumentar (§1.1).
 El uso es el del despliegue de `plan-cierre.md` §1.1 (escenario B), contado en el código, no
-medido.
+medido. El 2026-12-02 el escenario B se aplicó entero sin un error de estas cuotas (punto 9).
 
 | Cuota (límite leído) | Uso en el despliegue | Efecto en el diseño |
 |---|---|---|
 | `NETWORKS` (5) | 5: hub, `onprem-sim`, dev, qa y prod (ADR 0029 §6) | Se borró la red `default` antes de `0-bootstrap` (runbook 01, paso 3): con ella las cinco VPC no cabían. Ninguna red más en el proyecto: ni Terratest ni redes a mano |
-| `SECURITY_POLICY_CEVAL_RULES` (20) | 10 reglas con expresión por política de Cloud Armor: las 9 OWASP de `modules/cloud-armor/variables.tf:57-65` y `cve-canary` (`main.tf:44-52`) | Caben dos políticas, no tres: **balanceador y Cloud Armor solo en dev y prod**; qa queda sin Cloud Run y sin balanceador. La raíz no deja quitar reglas desde `GCP_TFVARS_JSON` (`stages/3-workloads/envs/prod/load_balancing.tf:166-176`). HYPOTHESIS menor: que `evaluatePreconfiguredWaf` cuente como regla con expresión; se asume que sí |
+| `SECURITY_POLICY_CEVAL_RULES` (20) | 10 reglas con expresión por política de Cloud Armor: las 9 OWASP de `modules/cloud-armor/variables.tf:57-65` y `cve-canary` (`main.tf:44-52`) | Caben dos políticas, no tres: **balanceador y Cloud Armor solo en dev y prod**; qa queda sin Cloud Run y sin balanceador. La raíz no deja quitar reglas desde `GCP_TFVARS_JSON` (`stages/3-workloads/envs/prod/load_balancing.tf:166-176`). HYPOTHESIS menor: que `evaluatePreconfiguredWaf` cuente como regla con expresión; se asume que sí. Comprobado el 2026-12-02: las dos políticas se crearon sin error de cuota (dev en 46958993442, prod en 46965091280) |
 | `CPUS_ALL_REGIONS` (32), `E2_CPUS` por región (24) | 0 vCPU de Compute | GKE en su mínimo usaría 12 de las 24 vCPU E2 (3 × e2-standard-4) y su autoescalado no cabe: queda apagado (también por §1.3) |
 | `IN_USE_ADDRESSES` por región (8) | Hasta 7 en `us-central1`: 3 de Cloud NAT y 4 de las interfaces de los dos gateways de HA VPN | Cabe sin margen. HYPOTHESIS: que las IP de HA VPN cuenten en esta cuota |
 | `STATIC_ADDRESSES` e `IN_USE_ADDRESSES` globales (8) | 2: una IP por balanceador externo (`modules/load-balancer/main.tf:177`) | Cabe |
-| `FORWARDING_RULES` (15), `URL_MAPS` (10), `TARGET_HTTPS_PROXIES` (10), `SSL_CERTIFICATES` (10), `SECURITY_POLICIES` (10) | Por balanceador: dos reglas (443 y 80), dos mapas, un proxy, un certificado (dos mientras se reemplaza) y una política | Cabe con dos balanceadores |
+| `FORWARDING_RULES` (15), `URL_MAPS` (10), `TARGET_HTTPS_PROXIES` (10), `SSL_CERTIFICATES` (10), `SECURITY_POLICIES` (10) | Por balanceador: dos reglas (443 y 80), dos mapas, un proxy, un certificado (dos mientras se reemplaza) y una política | Cabe con dos balanceadores. Comprobado el 2026-12-02: el cambio de dominio (46971274044) creó el certificado nuevo antes de borrar el anterior en dev y prod |
 | `ROUTERS` (10), `VPN_GATEWAYS` (5), `VPN_TUNNELS` (10), `NETWORK_FIREWALL_POLICIES` (10) | 6 routers, 2 gateways de HA VPN, 4 túneles y 5 políticas (`plan-cierre.md` §1.1) | Cabe |
 | `GPUS_ALL_REGIONS` (0) | 0 | El diseño no usa GPU |
-| Instancias de Cloud SQL y peerings por red | 3 instancias (prod REGIONAL); el hub con un peering por spoke | **Sin leer.** HYPOTHESIS: que la prueba gratuita no limite su número ni la alta disponibilidad de Cloud SQL. <!-- PENDIENTE-RESULTADO: que el apply de las tres instancias de Cloud SQL (prod REGIONAL) y de los tres peerings del hub haya pasado, o el error de cuota --> |
+| Instancias de Cloud SQL y peerings por red | 3 instancias (prod REGIONAL); el hub con un peering por spoke | Límites sin leer, pero **cupo**: el 2026-12-02 se crearon las tres instancias (prod `REGIONAL`, dev y qa `ZONAL`, según el plan) y los tres peerings del hub, sin error de cuota ni de la prueba gratuita (46933340320 para dev; 46941537473 para qa y prod) |
+| Cuentas de servicio creadas por minuto (límite sin leer; no estaba en la lista) | `1-base` crea 14 cuentas de ejecución en un solo apply | `Error 429 ... Service accounts created per minute per project` en dos cuentas (46929070967). El estado guarda lo creado: bastó volver a correr el flujo (46933340320). No se cambió el código (punto 28) |
 
 ### 1.3 Proyecto sin organización
 
 | Limitación | Fuente | Efecto en el diseño |
 |---|---|---|
 | `roles/iam.denyAdmin` no se puede dar en un proyecto sin organización, y un rol personalizado tampoco lo sustituye | Punto 93, "Falló el 2026-12-01": `INVALID_ARGUMENT: Role roles/iam.denyAdmin is not supported for this resource.` y `NOT_SUPPORTED` para `iam.denypolicies.*`; la documentación pide Deny Admin en la organización ([deny-access](https://docs.cloud.google.com/iam/docs/deny-access)) | `enable_deny_policy = false`: no hay política de denegación ni ninguna de sus cuatro reglas. Riesgo aceptado en el ADR 0029 §5 (enmienda del 2026-12-02) |
-| La etiqueta de protección solo sirve a la regla 1 de la denegación | `stages/0-bootstrap/deny_policy.tf:210-224` (la regla con `resource.matchTag`) | `enable_protection_tags = false` (decisión D7 de `plan-cierre.md`): sin denegación no protege nada, y sus 11 enlaces (bucket, llavero y nueve cuentas) eran HYPOTHESIS (puntos 90 a 92) en el único apply grabado. No es que las etiquetas no existan sin organización: las etiquetas seguras de los spokes sí se usan, y que funcionen con padre proyecto es HYPOTHESIS (punto 110) |
+| La etiqueta de protección solo sirve a la regla 1 de la denegación | `stages/0-bootstrap/deny_policy.tf:210-224` (la regla con `resource.matchTag`) | `enable_protection_tags = false` (decisión D7 de `plan-cierre.md`): sin denegación no protege nada, y sus 11 enlaces (bucket, llavero y nueve cuentas) eran HYPOTHESIS (puntos 90 a 92) en el único apply grabado. No es que las etiquetas no existan sin organización: las etiquetas seguras de los spokes sí se usan y se crearon el 2026-12-02 con padre el proyecto (punto 110) |
 | Sin políticas de organización ni perímetro de VPC-SC | ADR 0029 §1 (HYPOTHESIS que no se puedan usar sin organización) | `org_id` sin valor: `stages/0-bootstrap/org.tf` no crea nada. Lo cubren las reglas de Conftest de cada PR |
 | Sin Shared VPC ni firewall jerárquico | [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc) y [políticas de firewall](https://docs.cloud.google.com/firewall/docs/firewall-policies-overview), citadas en el ADR 0029 | VPC por entorno unida al hub por peering (ADR 0003) y una política de firewall de red por VPC (ADR 0029 §6) |
 | Sin dominio ni grupos de Cloud Identity | ADR 0029, "Consecuencias"; `stages/3-workloads/envs/prod/variables.tf:287-299` | `groups = {}` en `1-base` (que un grupo de Google Groups sirva sin organización es HYPOTHESIS). GKE no se puede encender: exige `gke_authenticator_security_group` con la forma `gke-security-groups@<dominio>` |
+| Sin dominio público para el certificado administrado | Decisión D9 de `plan-cierre.md`; `modules/load-balancer/main.tf:187` (el certificado solo pasa a `ACTIVE` cuando el nombre apunta a la IP) | `domain_names` con nombres de sslip.io de la IP real de cada balanceador (`app-dev.<ip-con-guiones>.sslip.io` y `app.<ip-con-guiones>.sslip.io`) en la tercera ejecución con balanceadores (46971274044). Los dos certificados quedaron `ACTIVE` (§6). Con los nombres provisionales de la ejecución anterior, que no apuntaban a las IP, se quedaron en `PROVISIONING` |
 | Security Command Center por proyecto | [Activación](https://docs.cloud.google.com/security-command-center/docs/activate-scc-overview) | Que se active sin organización es HYPOTHESIS (puntos 2 y 23). `enable_scc_notification` sigue en `false` |
 
 ### 1.4 Repositorio público temporal
@@ -90,9 +116,19 @@ vuelve a privado al terminar (`plan-cierre.md`, fase 8). Mientras tanto:
 ## 2. Qué se cambió en cada etapa y por qué
 
 Los valores de `terraform.tfvars` de `0-bootstrap` y de `GCP_TFVARS_JSON` viven fuera del
-repositorio. Las filas de las etapas 1 a 3 son las del esqueleto de `plan-cierre.md` §3.1; lo
-que cambió en el código tiene su commit.
-<!-- PENDIENTE-RESULTADO: confirmar contra el GCP_TFVARS_JSON cargado que las etapas 1 a 3 llevan estos valores -->
+repositorio. Las filas de valores de las etapas 1 a 3 son las del esqueleto de `plan-cierre.md`
+§3.1; lo que cambió en el código tiene su PR y su commit.
+
+Contra el `GCP_TFVARS_JSON` cargado se comprobó, con las ejecuciones del 2026-12-02, solo esto:
+Cloud Run en dev y prod y qa sin él (46958993442 y 46965091280), y `domain_names` con nombres de
+sslip.io de las IP reales, lo único que cambió entre la segunda y la tercera ejecución con
+balanceadores (diff de las dos versiones del JSON antes de 46971274044). Las demás llaves no se
+compararon una por una. Lo que sí muestran los registros de los apply: ninguna raíz creó ni
+planeó un clúster de GKE, un MIG, Filestore, Memorystore ni una bóveda de Backup and DR (`grep`
+de `google_container_cluster`, `google_compute_instance_group_manager`,
+`google_filestore_instance`, `google_redis_instance` y `google_backup_dr_backup_vault` en los
+registros de 46929070967 a 46971274044: 0 líneas), y el hub creó cuatro túneles, los de la VPN
+primaria (con la de DR serían ocho).
 
 ### 2.1 `0-bootstrap` (a mano)
 
@@ -112,6 +148,8 @@ que cambió en el código tiene su commit.
 | `groups = {}` | Llave `stages/1-base` de `GCP_TFVARS_JSON` | Sin organización no hay grupos de Cloud Identity, y `user:` está prohibido (Conftest, regla 7). Nadie recibe lectura por Terraform: el dueño la tiene como `owner` |
 | `dr_environments = []` (por defecto `["prod"]`, `stages/1-base/variables.tf:249-253`) | Llave `stages/1-base` | Sin DR no se crean las 7 llaves de la región de DR y de la multirregión de prod, que no se pueden borrar (`estimacion-de-costos.md:608-611`) |
 | Correos de `security_alert_email` y `essential_contacts` | Llave `stages/1-base` | Salen en los registros públicos (§1.4). `plan-cierre.md` recomendaba una cuenta del equipo (D8); el dueño decidió el 2026-12-01 usar su correo personal y aceptó que se vea en los registros mientras el repositorio sea público |
+| Auditoría de acceso a datos de Cloud SQL con el servicio `cloudsql.googleapis.com`, no `sqladmin.googleapis.com` | `stages/1-base/main.tf`, `data_access_services` (PR #10, `0e78c05`) | La API rechazó `sqladmin.googleapis.com` con un 400 en 46929070967; la documentación de Cloud SQL da `cloudsql.googleapis.com` (punto 28) |
+| `workloads_reader`: `tf-wl-<env>` recibe Artifact Registry Reader solo sobre los repositorios de su entorno | `stages/1-base/artifacts.tf` (PR #13, `814c485`) | Quien despliega Cloud Run necesita leer la imagen; sin eso, 403 en 46958993442 (punto 42) |
 
 ### 2.3 `2-networks` (hub y spokes)
 
@@ -125,23 +163,36 @@ que cambió en el código tiene su commit.
 
 | Cambio | Dónde | Por qué |
 |---|---|---|
-| Cloud Run, balanceador externo y Cloud Armor solo en dev y prod, en la segunda ejecución (`enable_cloud_run`, `cloud_run_image`) | Llaves `stages/3-workloads/envs/{dev,prod}` | Cuota de reglas con expresión de Cloud Armor (§1.2). El balanceador solo existe con un backend encendido (`load_balancing.tf:75-86`). La imagen tiene que estar antes en el repositorio del entorno (Binary Authorization) |
+| Cloud Run, balanceador externo y Cloud Armor solo en dev y prod, después de la primera cadena en verde (`enable_cloud_run`, `cloud_run_image`): falló en 46958993442 y quedó en 46965091280 | Llaves `stages/3-workloads/envs/{dev,prod}` | Cuota de reglas con expresión de Cloud Armor (§1.2). El balanceador solo existe con un backend encendido (`load_balancing.tf:75-86`). La imagen `hello:1.0.0` se publicó antes en el repositorio de cada entorno (Binary Authorization) |
+| `domain_names` con nombres de sslip.io de la IP de cada balanceador | Llaves `stages/3-workloads/envs/{dev,prod}` | Sin dominio propio (§1.3); aplicado en 46971274044 |
 | `enable_gke = false` en los tres | Llaves de `3-workloads` | Exige un dominio con `gke-security-groups@<dominio>` (§1.3) y 12 vCPU; 405.56 USD/mes en el diseño completo (`estimacion-de-costos.md:566`) |
 | `enable_filestore`, `enable_memorystore` y `enable_internal_lb` en `false` | Llaves de `3-workloads` | Costo: 460.80, 295.65 y 109.54 USD/mes (`estimacion-de-costos.md:565-570`); no los pide el video |
 | `enable_backup = false` en los tres | Llaves de `3-workloads` | La bóveda de Backup and DR tiene retención forzada de 30 días y pone un gravamen en el proyecto con respaldos retenidos: frenaría el destroy de dev y el borrado del proyecto (punto 86) |
 | `enable_dr = false` en prod | Llave `stages/3-workloads/envs/prod` | Sin DR (la réplica de Cloud SQL son 229.77 USD/mes, `estimacion-de-costos.md:423`) |
 | `off_hours_shutdown.enabled = false` en dev y qa | Llaves de dev y qa | Con Cloud SQL detenida de noche fallan la prueba de humo y los apply ([guía](guia-colaborador-gcp.md), sección D.3) |
 | `enable_mig = false` en los tres; `lb_backend_paths = {}` en qa y prod y `gke_node_pools = {}` en prod | Llaves de `3-workloads` | Sin cómputo de VM en la primera ejecución. Los ejemplos traen rutas `mig` y un pool de GKE; las pruebas sin cómputo los vacían (`stages/3-workloads/envs/prod/tests/workloads.tftest.hcl:839-860`, `:886-898`). HYPOTHESIS: que sin vaciarlos el plan falle |
+| Tablero base en la forma que devuelve la API | `modules/observability/main.tf` (PR #12, `ec98943`) | La API agrega `targetAxis` y omite `xPos`/`yPos` en 0: cambio perpetuo en cada plan (46941537473, punto 48) |
+| `create_before_destroy` en la verificación de disponibilidad | `modules/observability/main.tf` (PR #14, `5bfb3da`) | Cambiar el host la reemplaza, y la API no borra una verificación que usa una alerta (punto 153) |
+| `ignore_changes = [scaling]` en el servicio de Cloud Run | `modules/cloud-run/main.tf` (PR #14, `38d2393`) | La API devuelve un bloque `scaling` que el módulo no declara: cambio perpetuo en el plan de `pr.yml` 46965605317 (punto 48) |
 
 El MIG de prod que `plan-cierre.md` deja como opcional (fase 6.4) necesita una imagen endurecida:
 el módulo rechaza en prod las imágenes públicas base de Google, `debian-cloud` incluida
 (`modules/compute-mig/variables.tf:85-92`). Una imagen pública solo pasa en dev y qa.
 
+### 2.5 Pipeline, políticas, scripts y pruebas
+
+| Cambio | Dónde | Por qué |
+|---|---|---|
+| Primer plan sin estado: si el prefijo no tiene `default.tfstate`, el plan de `tf-read` parte de un backend local vacío y el apply crea el estado | `.github/workflows/_terraform-root.yml`, paso `terraform init` del plan (PR #8, `1c71e39`) | El backend `gcs` toma el candado y escribe al inicializarse, y `tf-read` no puede escribir: 403 en 46824239644 (punto 50) |
+| `resource_locations` revisa el nombre final de una URL o ruta de región o zona de Compute | `policies/resource_locations.rego` (PR #14, `38d2393`) | El NEG ya creado trae la región como URL y la regla lo rechazaba (`pr.yml` 46965605317, punto 147) |
+| Formas reales de Cloud Asset (zona por ID, política de Binary Authorization por número, hijos por `parentFullResourceName`) y reglas para rutas, direcciones y respaldos que crea Google | `scripts/unmanaged-resources.py`, `scripts/unmanaged-allowlist.txt` (PR #15, `6347943`) | La corrida a mano después de Cloud Run dio 103 no administrados (punto 49) |
+| Prueba de humo: salida null tomada como ausente, red en el formato que acepta gcloud y `UNKNOWN_IP` después del túnel aceptado | `tests/e2e/connectivity_test.go` (PR #11, `daba141` y `fd30b90`) | Tres causas en el código de la prueba, ninguna en la infraestructura (46933340320, punto 50) |
+
 ---
 
 ## 3. Cómo cambió el plan
 
-Fuentes: `git log` de `main` y los ADR. Fechas de los commits (UTC−6).
+Fuentes: `git log` de `main`, los ADR y `gh run view`. Fechas de los commits (UTC−6).
 
 | Fecha | Qué cambió | Por qué | Fuente |
 |---|---|---|---|
@@ -157,8 +208,17 @@ Fuentes: `git log` de `main` y los ADR. Fechas de los commits (UTC−6).
 | 2026-12-01 | **Plan de cierre:** se despliega el escenario B (sin GKE, MIG, Filestore, Memorystore, balanceador interno, Backup and DR ni DR); balanceador solo en dev y prod; `enable_deny_policy` y `enable_protection_tags` en `false`; la primera ejecución de `apply.yml` es la cadena completa sin cómputo, pensada para salir en verde y grabada, en lugar de la rebanada vertical que terminaba en rojo a propósito | Crédito, cuotas (`NETWORKS` 5, reglas con expresión 20), gravamen de la bóveda y dos días hasta la entrega del 3 dic | `9391f4c`, `062a572` (PR #5); [`plan-cierre.md`](plan-cierre.md) |
 | 2026-12-01 | Presupuesto con `EXCLUDE_ALL_CREDITS` | §1.1 | `5f2435a` (PR #6) |
 | 2026-12-01 y 02 | Lista de permitidos con 11 APIs por defecto y 3 dependencias | `drift.yml` las reportaría como no administradas | `741fe8f`, `262ee5c` (PR #7) |
-| 2026-12-02 | `0-bootstrap` aplicado a mano y grabado; la primera ejecución de `apply.yml` falla en `terraform init` del plan de `1-base` | §6 | Ejecución 46824239644; el arreglo va en la rama `fix/primer-plan-sin-estado` |
-| 2026-12-02 | Este documento; enmienda del ADR 0029 (sin organización no hay política de denegación) | Punto 93 | Rama `docs/cierre-prueba-gratuita` |
+| 2026-12-02, 00:05 | `0-bootstrap` aplicado a mano y grabado; la primera ejecución de `apply.yml` (00:23) falla en `terraform init` del plan de `1-base` | §6 | Ejecución 46824239644; arreglo en el PR #8 (`6ae3c78`, 00:48) |
+| 2026-12-02, 01:09 | Este documento; enmienda del ADR 0029 (sin organización no hay política de denegación) | Punto 93 | PR #9 (`9e35322`) |
+| 2026-12-02, 10:50 | El plan de `1-base` pasa contra un estado vacío local (arreglo del PR #8); el apply falla con un 400 en la auditoría de `sqladmin.googleapis.com` y un 429 de cuentas creadas por minuto | El servicio de auditoría de Cloud SQL se llama `cloudsql.googleapis.com`; el 429 solo pedía volver a correr | Ejecución 46929070967; PR #10 (`39076b3`, 11:25) |
+| 2026-12-02, 11:27 | `1-base` (85 recursos que faltaban), hub (36), spoke de dev (43) y cargas de dev (12) aplicados; la prueba de humo de dev falla y qa y prod se saltan | Tres causas en el código de la prueba, ninguna en la infraestructura | Ejecución 46933340320; PR #11 (`10adc6a`, 12:23) |
+| 2026-12-02, 12:33 | **Primera cadena completa en verde:** prueba de humo de dev en verde; spokes y cargas de qa y prod creados (43 y 12 cada uno). El tablero de dev planea un cambio perpetuo | La API devuelve el tablero en otra forma | Ejecución 46941537473; PR #12 (`3b5cd54`, 13:27) |
+| 2026-12-02, 14:03 | Cloud Run en dev y prod (imagen `hello:1.0.0` en el repositorio de cada entorno): el apply de dev crea las piezas del balanceador y falla con un 403 al leer la imagen | Quien despliega Cloud Run necesita Artifact Registry Reader sobre el repositorio | Ejecución 46958993442; PR #13 (`671c1ed`, 14:31) |
+| 2026-12-02, 14:35 | `1-base` con la lectura de los repositorios (3 recursos); Cloud Run, balanceador externo y Cloud Armor en dev (6 más) y prod (16), en verde | — | Ejecución 46965091280 |
+| 2026-12-02 | El plan de `pr.yml` del PR #14 marca un cambio perpetuo del escalado de Cloud Run y un rechazo de `resource_locations`; el plan local con los dominios reemplaza la verificación de disponibilidad borrando primero | La API devuelve `scaling` y la región del NEG como URL; una verificación que usa una alerta no se puede borrar | `pr.yml` 46965605317; PR #14 (`0596203`, 15:05) |
+| 2026-12-02, 15:09 | `domain_names` con nombres de sslip.io de las IP reales; certificados `ACTIVE` y respuesta 200 con TLS válido | Sin dominio propio (§1.3) | Ejecución 46971274044 |
+| 2026-12-02, 15:25 | Recursos no administrados con las formas reales de Cloud Asset; `drift.yml` sin cambios y con 0 no administrados | La corrida a mano dio 103 no administrados (punto 49) | PR #15 (`679ead0`, 15:23); `drift.yml` 46974125950 |
+| 2026-12-02 | Este documento y los registros de `pendientes-apply.md` al día con el despliegue | — | Rama `verif/2026-12-02` |
 
 ---
 
@@ -166,12 +226,13 @@ Fuentes: `git log` de `main` y los ADR. Fechas de los commits (UTC−6).
 
 Estados:
 
-- **Demostrado:** comprobado con evidencia (fecha y comando), en GCP o, si el requisito es sobre
-  el repositorio, en el repositorio.
+- **Demostrado:** comprobado con evidencia (fecha y comando o ejecución), en GCP o, si el
+  requisito es sobre el repositorio, en el repositorio.
+- **Demostrado en parte:** una parte comprobada con evidencia; la fila dice qué falta.
 - **Diseñado y probado sin GCP:** construido y probado con proveedores simulados, Conftest o
   `selftest.sh`; no se despliega en este proyecto.
-- **Diseñado:** construido y desplegado (o por desplegar) el 2 dic; el resultado falta
-  (`PENDIENTE-RESULTADO`). Estado provisional.
+- **Diseñado:** construido, sin resultado en GCP: no se desplegó o el 2 dic no se comprobó. Las
+  dos filas que esperan resultado llevan `PENDIENTE-RESULTADO`.
 - **Imposible en este proyecto:** lo impide la falta de organización o la prueba gratuita.
 - **Hueco:** no tiene lugar hoy (§5). **No construido:** fuera del diseño.
 
@@ -179,15 +240,15 @@ Estados:
 
 | Requisito (sección de la especificación) | Estado | Dónde |
 |---|---|---|
-| Plataforma desde cero en menos de 90 minutos con un pipeline (Objetivos medibles) | Diseñado <!-- PENDIENTE-RESULTADO: tiempo de la primera ejecución completa de apply.yml en verde, por raíz, y cuántos intentos hubo --> | `apply.yml`; punto 10. El apply de `0-bootstrap` duró unos 6 minutos, de 00:05 a 00:11 aproximadamente (§6) |
-| Cero recursos creados a mano en producción, comprobado con Cloud Asset Inventory (Objetivos medibles) | Diseñado <!-- PENDIENTE-RESULTADO: resultado del trabajo de recursos no administrados de drift.yml --> | `drift.yml`, `scripts/unmanaged-resources.py`, `scripts/unmanaged-allowlist.txt`; punto 49 |
+| Plataforma desde cero en menos de 90 minutos con un pipeline (Objetivos medibles) | **No demostrado en una sola corrida** | Se midió por partes el 2026-12-02. `0-bootstrap`: unos 6 min (00:05 a 00:11, a mano). `apply.yml` necesitó cuatro intentos hasta la primera cadena completa en verde: 46824239644 (25 s, falla en `init`), 46929070967 (3.6 min, falla en `1-base`), 46933340320 (17.7 min, falla en la prueba de humo) y 46941537473 (22.8 min, en verde, con `1-base`, hub y dev ya aplicados). Cloud Run y balanceadores: 46958993442 (4.0 min, falla) y 46965091280 (14.2 min, en verde); dominios: 46971274044 (8.8 min, en verde). Los trabajos que crearon cada raíz por primera vez (plan y apply de 46933340320 y 46941537473, con la prueba de humo en verde) suman 34.1 min, sin la corrida parcial de `1-base` ni las esperas entre trabajos; los apply de `3-workloads` dominan (unos 5.4 min cada uno, casi todo Cloud SQL). Que una corrida sin fallos desde cero quepa en 90 min es HYPOTHESIS: no se midió. Punto 10 |
+| Cero recursos creados a mano en producción, comprobado con Cloud Asset Inventory (Objetivos medibles) | Demostrado | `drift.yml` 46974125950 (2026-12-02), con `tf-read`: 438 recursos en Cloud Asset, 266 administrados por Terraform, 91 hijos, 80 permitidos por regla y `NO ADMINISTRADOS: 0`. Antes del PR #15 la corrida a mano daba 103 (punto 49). Lo que se hizo a mano a propósito (la imagen de prueba, las APIs que habilita Google) está permitido con su motivo en `scripts/unmanaged-allowlist.txt` |
 | 99.9 % de disponibilidad, RPO ≤ 15 min y RTO ≤ 4 h (Objetivos medibles); simulacro de DR de Cloud SQL y GKE en `us-east4` (Criterios de aceptación) | Diseñado y probado sin GCP | DR apagado por costo y tiempo (§2); [runbook 04](runbooks/04-conmutacion-a-dr.md); ADR 0002 y 0022. Sin GKE no hay carga de GKE que restaurar |
-| CIS sin hallazgos críticos ni altos en SCC (Objetivos medibles y Criterios de aceptación) | Diseñado y probado sin GCP | checkov en cada PR, [`cumplimiento-cis.md`](cumplimiento-cis.md), ADR 0027. Activar SCC sin organización es HYPOTHESIS <!-- PENDIENTE-RESULTADO: si SCC se pudo activar en el proyecto y qué hallazgos críticos o altos mostró --> |
-| Despliegue limpio de las etapas en una organización de prueba, sin pasos manuales fuera de la etapa 0 (Criterios de aceptación) | Diseñado. Imposible en una organización | `0-bootstrap` demostrado el 2026-12-02 (§6). Pasos a mano fuera de la etapa 0, a propósito: red `default`, APIs mínimas, imagen de prueba y activación de SCC (runbook 01, guía E.3) <!-- PENDIENTE-RESULTADO: apply de 1-base, hub, spokes y cargas de dev, qa y prod en verde (número de ejecución) --> |
-| Segundo `plan` sin cambios (Criterios de aceptación) | Demostrado en `0-bootstrap`; diseñado en las etapas 1 a 3 <!-- PENDIENTE-RESULTADO: drift.yml sin incidencias en las raíces de las etapas 1 a 3 --> | `terraform plan -detailed-exitcode` dio 0 en `0-bootstrap` el 2026-12-02 (§6); `drift.yml`; punto 11 |
+| CIS sin hallazgos críticos ni altos en SCC (Objetivos medibles y Criterios de aceptación) | Diseñado y probado sin GCP | checkov en cada PR, [`cumplimiento-cis.md`](cumplimiento-cis.md), ADR 0027. Activar SCC sin organización es HYPOTHESIS. El 2026-12-02 no se registró la activación de SCC ni sus hallazgos (no están en la evidencia del día): el criterio queda sin evaluar |
+| Despliegue limpio de las etapas en una organización de prueba, sin pasos manuales fuera de la etapa 0 (Criterios de aceptación) | Demostrado en parte, en el proyecto. Imposible en una organización | `0-bootstrap` demostrado el 2026-12-02 (§6). Las etapas 1 a 3 las aplicó solo `apply.yml`: `1-base`, hub y dev en 46933340320 (`1-base` empezó en 46929070967), qa y prod en 46941537473, Cloud Run y balanceadores en 46965091280. No fue limpio a la primera: siete PR de arreglo (§2, §3). Pasos a mano fuera de la etapa 0, a propósito: red `default`, APIs mínimas e imagen de prueba (runbook 01, guía E.3); la activación de SCC, también prevista a mano, no consta |
+| Segundo `plan` sin cambios (Criterios de aceptación) | Demostrado | `terraform plan -detailed-exitcode` dio 0 en `0-bootstrap` el 2026-12-02 (§6). `drift.yml` 46974125950: las ocho raíces de las etapas 1 a 3 con `No changes`, sin incidencias de deriva. Hicieron falta dos arreglos de cambios perpetuos (tablero, PR #12; escalado de Cloud Run, PR #14). Puntos 11 y 48 |
 | `destroy` de dev sin huérfanos (Criterios de aceptación) | Diseñado <!-- PENDIENTE-RESULTADO: destroy.yml de dev y su búsqueda de huérfanos (número de ejecución y resultado) --> | `destroy.yml`, `scripts/destroy-orphans.py`; puntos 11 y 85 a 89. `enable_backup = false` evita el freno de la bóveda |
 | El pipeline bloquea un PR que viola una política (Criterios de aceptación) | Diseñado <!-- PENDIENTE-RESULTADO: PR de prueba con la comprobación de Conftest en rojo (número de PR) --> | 12 reglas en `policies/`; `pr.yml`. Con `main` sin protección, lo que se demuestra es la comprobación en rojo, no que GitHub impida el merge (decisión D13) |
-| Una VM de prod alcanza on-premises por IP privada y resuelve su DNS (Criterios de aceptación) | Diseñado <!-- PENDIENTE-RESULTADO: ruta de dev a onprem-sim en la prueba de humo y, si se hizo, la Connectivity Test de prod a onprem-sim --> | Hub con HA VPN a `onprem-sim` y reenvío de DNS. Sin cómputo en prod no hay VM que pruebe el DNS; el MIG de prod necesita imagen endurecida (§2.4). Puntos 6, 7 y 128 a 130 |
+| Una VM de prod alcanza on-premises por IP privada y resuelve su DNS (Criterios de aceptación) | Diseñado; ruta de dev a on-premises demostrada en parte | Hub con HA VPN a `onprem-sim` y reenvío de DNS. La prueba de humo de dev pasó en 46941537473, 46965091280 y 46971274044: la Connectivity Test de dev a `onprem-sim` llega al túnel de la VPN y termina en `UNKNOWN_IP` porque no hay VM en el destino (se acepta, punto 50). La Connectivity Test de prod a `onprem-sim` y la VM DNS no se hicieron (no constan en la evidencia). Sin cómputo en prod no hay VM que pruebe el DNS; el MIG de prod necesita imagen endurecida (§2.4). Puntos 6, 7 y 128 a 130 |
 | Cada módulo con README, ejemplo funcional y al menos una prueba (Criterios de aceptación) | Demostrado en el repositorio | `ls modules/*/README.md`, `ls modules/*/examples/basic/main.tf` y `ls modules/*/tests/*.tftest.hcl`, cada uno con `\| wc -l` → 24 (2026-12-02); `bash scripts/docs.sh --check` → `PASS (33)`. Los ejemplos validan y planean; no se aplicaron |
 
 ### 4.2 Alcance y componentes
@@ -196,22 +257,22 @@ Estados:
 |---|---|---|
 | Organización, carpetas, proyectos y políticas de organización (Dentro del alcance; Jerarquía de recursos) | Imposible en este proyecto | Pedido del cliente de un solo proyecto (ADR 0029). Las políticas existen como código opcional (`stages/0-bootstrap/org.tf`, `modules/org`); sin organización las cubre Conftest |
 | Facturación con presupuesto y alertas (Dentro del alcance; Riesgos) | Demostrado en parte | El presupuesto lo creó `0-bootstrap` el 2026-12-02, con `EXCLUDE_ALL_CREDITS`. Que lleguen los correos no está comprobado |
-| IAM por grupos, sin usuarios, mínimo privilegio y WIF (Componentes: identidad) | Demostrado en parte | `0-bootstrap` creó las nueve cuentas, sus roles y WIF el 2026-12-02. `groups = {}` (§2.2); `user:` lo rechaza Conftest <!-- PENDIENTE-RESULTADO: que los apply obtengan su cuenta por attribute.deploy y los plan solo tf-read (puntos 123 y 124) --> |
-| Hub-and-spoke con Shared VPC, subredes privadas, Private Google Access, Cloud NAT y flow logs (Componentes: red núcleo) | Diseñado; Shared VPC imposible | VPC por entorno con peering al hub (ADR 0003 y 0029 §6), NAT por spoke (ADR 0004), flow logs al 50 % en dev y qa y al 100 % en prod y el hub (ADR 0027) <!-- PENDIENTE-RESULTADO: apply del hub y de los tres spokes, con los peerings activos --> |
-| Firewall jerárquico que niega por defecto, reglas por etiqueta segura (Componentes: seguridad perimetral) | Diseñado; jerárquico imposible | Política de firewall de red por VPC (ADR 0029 §6); etiquetas seguras con padre proyecto, HYPOTHESIS (punto 110) <!-- PENDIENTE-RESULTADO: que el spoke de dev cree sus etiquetas seguras y su política (punto 110) --> |
-| Cloud Armor con OWASP y balanceador HTTPS global con certificado administrado (Componentes: seguridad perimetral y balanceo) | Diseñado, solo en dev y prod | `modules/cloud-armor`, `modules/load-balancer`; cuota de §1.2. El certificado necesita que el dominio apunte a la IP <!-- PENDIENTE-RESULTADO: segunda ejecución con Cloud Run, balanceador y Cloud Armor en dev y prod, y estado del certificado --> |
+| IAM por grupos, sin usuarios, mínimo privilegio y WIF (Componentes: identidad) | Demostrado en parte | `0-bootstrap` creó las nueve cuentas, sus roles y WIF el 2026-12-02. Los trabajos `apply` de `common`, `dev`, `qa` y `prod` obtuvieron la cuenta de su raíz por `attribute.deploy` (46933340320 y 46941537473, lanzados con `workflow_dispatch`), y los `plan` y `drift.yml`, `tf-read`. Que un trabajo sin entorno o de otra rama no pueda tomar una cuenta de escritura no se probó (punto 124). `groups = {}` (§2.2); `user:` lo rechaza Conftest |
+| Hub-and-spoke con Shared VPC, subredes privadas, Private Google Access, Cloud NAT y flow logs (Componentes: red núcleo) | Demostrado en parte; Shared VPC imposible | VPC por entorno con peering al hub (ADR 0003 y 0029 §6), NAT por spoke (ADR 0004), flow logs al 50 % en dev y qa y al 100 % en prod y el hub (ADR 0027). Hub (36 recursos) y spoke de dev (43) en 46933340320; spokes de qa y prod (43 cada uno) en 46941537473, con los tres peerings del hub. La Connectivity Test de dev a Cloud SQL dio `REACHABLE`. Los flow logs no se revisaron en GCP |
+| Firewall jerárquico que niega por defecto, reglas por etiqueta segura (Componentes: seguridad perimetral) | Demostrado en parte; jerárquico imposible | Política de firewall de red por VPC (ADR 0029 §6). Los tres spokes crearon sus llaves de etiqueta segura (`lb_backend`, `iap_ssh`) con padre el proyecto, sus valores y las reglas de su política que las usan (46933340320 y 46941537473; punto 110). Sin VM, que las reglas filtren tráfico por etiqueta no se probó |
+| Cloud Armor con OWASP y balanceador HTTPS global con certificado administrado (Componentes: seguridad perimetral y balanceo) | Demostrado en dev y prod | `modules/cloud-armor`, `modules/load-balancer`; cuota de §1.2. Creados en 46958993442 (parte de dev) y 46965091280. Con `domain_names` de sslip.io (46971274044), los dos certificados quedaron `ACTIVE` (§6), `curl https://<nombre>/` dio 200 con TLS válido y `curl http://<IP>/`, un 301 a HTTPS. Que Cloud Armor bloquee una petición OWASP no se probó |
 | Balanceador interno para servicios internos (Componentes: balanceo) | Diseñado y probado sin GCP | Apagado por costo (§2.4); ADR 0005 y 0022 |
 | Cloud IDS (Componentes: seguridad perimetral) | No construido | Pendientes, §5; backlog M18 |
-| Zonas privadas por entorno y reenvío condicional a on-premises (Componentes: DNS) | Diseñado | `stages/2-networks/dns.tf`, zonas de cada spoke; punto 7 <!-- PENDIENTE-RESULTADO: zonas y reenvío creados por el hub y los spokes --> |
-| HA VPN con dos túneles y BGP; Interconnect opcional (Componentes: conectividad híbrida) | Diseñado con on-premises simulado | `onprem-sim` y HA VPN entre VPC (ADR 0006); VPN de DR apagada; Interconnect solo como interruptor del módulo <!-- PENDIENTE-RESULTADO: túneles establecidos y sesiones BGP arriba --> |
+| Zonas privadas por entorno y reenvío condicional a on-premises (Componentes: DNS) | Demostrado en parte | `stages/2-networks/dns.tf`, zonas de cada spoke; punto 7. El hub y los spokes crearon sus zonas (19, registros de 46933340320 y 46941537473), sus políticas de DNS y el reenvío. Sin VM, ninguna consulta se probó (puntos 7 y 36) |
+| HA VPN con dos túneles y BGP; Interconnect opcional (Componentes: conectividad híbrida) | Demostrado en parte, con on-premises simulado | `onprem-sim` y HA VPN entre VPC (ADR 0006); VPN de DR apagada; Interconnect solo como interruptor del módulo. El hub creó dos gateways de HA VPN (hub y `onprem-sim`), cuatro túneles y cuatro sesiones BGP en `us-central1` (46933340320). La traza de dev a on-premises pasa por un túnel, y como no hay ruta estática hacia on-premises (las únicas son la del VIP restringido y la de salida a Internet), la ruta salió de BGP: inferencia. El estado de los túneles y de las sesiones no se leyó (HYPOTHESIS que estén arriba) |
 | MIG con imagen endurecida, Shielded VM, autoescalado y autocuración (Componentes: cómputo virtual) | Diseñado y probado sin GCP | `modules/compute-mig`; Conftest `shielded_vm`. Apagado en el despliegue (§2.4) |
 | GKE privado y regional en prod, Workload Identity y Binary Authorization (Componentes: contenedores) | Diseñado y probado sin GCP; imposible sin dominio | `modules/gke`, ADR 0012 y 0024; exige `gke-security-groups@<dominio>` (§1.3) |
-| Cloud Run (Componentes: contenedores) | Diseñado | Dev y prod, detrás del balanceador (ADR 0020) <!-- PENDIENTE-RESULTADO: servicio de Cloud Run de dev y prod respondiendo detrás del balanceador --> |
-| Cloud Storage con CMEK, versionado y ciclo de vida; Filestore (Componentes: almacenamiento) | Demostrado en parte; Filestore diseñado y probado sin GCP | Bucket de estado creado por `0-bootstrap` el 2026-12-02. Buckets de cada entorno en `3-workloads`; Filestore apagado <!-- PENDIENTE-RESULTADO: buckets de 1-base y de 3-workloads creados --> |
-| Cloud SQL con HA regional en prod, IP privada y réplica en DR; Memorystore (Componentes: bases de datos) | Diseñado; réplica y Memorystore diseñados y probados sin GCP | `modules/cloud-sql` (REGIONAL en prod), Conftest `sql_public_ip`; réplica apagada con DR <!-- PENDIENTE-RESULTADO: tres instancias de Cloud SQL con IP privada y sin IP pública --> |
-| KMS con rotación de 90 días; secretos sin texto plano en Terraform (Componentes: llaves y secretos) | Demostrado en parte | Llave del estado creada por `0-bootstrap` el 2026-12-02; llaves de entorno y contenedores de secretos en `1-base`; ADR 0015 <!-- PENDIENTE-RESULTADO: llaves y contenedores de secretos de 1-base creados --> |
+| Cloud Run (Componentes: contenedores) | Demostrado en dev y prod | Detrás del balanceador (ADR 0020). Servicios con `Ready=True` (`gcloud run services list`, 2026-12-02 ~14:52) y la página del servicio por `https://<nombre>/` con 200 (46971274044). La URL `run.app` da 404: entrada solo interna y del balanceador (punto 16). La imagen del repositorio del entorno pasó Binary Authorization (punto 42) |
+| Cloud Storage con CMEK, versionado y ciclo de vida; Filestore (Componentes: almacenamiento) | Demostrado en parte; Filestore diseñado y probado sin GCP | Bucket de estado creado por `0-bootstrap` el 2026-12-02; bucket de logs de `1-base` (46929070967) y bucket de la aplicación de cada entorno (46933340320 y 46941537473). Filestore apagado |
+| Cloud SQL con HA regional en prod, IP privada y réplica en DR; Memorystore (Componentes: bases de datos) | Demostrado; réplica y Memorystore diseñados y probados sin GCP | `modules/cloud-sql`, Conftest `sql_public_ip`. Tres instancias (dev en 46933340320, qa y prod en 46941537473), prod `REGIONAL`, con `ipv4_enabled = false` en el plan; la Connectivity Test de dev llega a la suya (`REACHABLE`). Réplica apagada con DR |
+| KMS con rotación de 90 días; secretos sin texto plano en Terraform (Componentes: llaves y secretos) | Demostrado en parte | Llave del estado creada por `0-bootstrap` el 2026-12-02; llaveros, llaves de entorno y contenedores de secretos de `1-base` en 46929070967 y 46933340320, y los recursos con CMEK que las usan (punto 103); ADR 0015. La rotación está en el código; no se revisó en GCP |
 | Perímetro de VPC-SC para prod (Componentes: perímetro de datos) | Imposible en este proyecto | Pide organización y política de acceso; código opcional en `0-bootstrap` (ADR 0029 §1) |
-| Sink de auditoría a bucket con retención bloqueada; alertas y dashboards (Componentes: monitoreo y auditoría) | Diseñado | `1-base` (`log-export`, `audit-alerts`); `log_retention_locked` es irreversible y queda a decisión del equipo <!-- PENDIENTE-RESULTADO: sink, bucket de logs y alertas de 1-base creados --> |
+| Sink de auditoría a bucket con retención bloqueada; alertas y dashboards (Componentes: monitoreo y auditoría) | Demostrado en parte | `1-base` creó el sink, el bucket de logs, nueve métricas de log y sus nueve alertas (46929070967 y 46933340320); cada entorno, sus alertas, SLO y tablero. `log_retention_locked` es irreversible y queda a decisión del equipo. Que lleguen los registros al bucket y los correos de las alertas no se revisó |
 | Backup and DR con políticas diarias, retención de 30 días y región secundaria (Componentes: respaldo y DR) | Diseñado y probado sin GCP | `modules/backup-dr`; apagado por el gravamen (punto 86) |
 
 ### 4.3 Entregable, pipeline, pruebas y documentación
@@ -219,18 +280,18 @@ Estados:
 | Requisito (sección de la especificación) | Estado | Dónde |
 |---|---|---|
 | Módulos reutilizables y raíces por etapa y entorno (Estructura del repositorio) | Demostrado, con desviación | 24 módulos y 9 raíces en cuatro etapas, no seis (ADR 0029) |
-| Cada etapa lee la anterior; la etapa 0 una vez a mano, las demás solo desde el pipeline (Orden de despliegue) | Demostrado en `0-bootstrap`; diseñado en las etapas 1 a 3 | `remote_state.tf` de cada raíz; `apply.yml` |
-| Backend `gcs` con prefijo por etapa y entorno, versionado, CMEK, acceso uniforme y bloqueo nativo; cada cuenta solo su prefijo (Estado remoto) | Demostrado en parte | Estado de `0-bootstrap` migrado al bucket el 2026-12-02 (§6). Las condiciones por prefijo son el punto 1 <!-- PENDIENTE-RESULTADO: que cada cuenta de raíz inicialice, lea y escriba solo su prefijo (punto 1) --> |
+| Cada etapa lee la anterior; la etapa 0 una vez a mano, las demás solo desde el pipeline (Orden de despliegue) | Demostrado | `remote_state.tf` de cada raíz; `apply.yml`. `0-bootstrap` a mano; las etapas 1 a 3, solo por `apply.yml` (§3) |
+| Backend `gcs` con prefijo por etapa y entorno, versionado, CMEK, acceso uniforme y bloqueo nativo; cada cuenta solo su prefijo (Estado remoto) | Demostrado en parte | Estado de `0-bootstrap` migrado al bucket el 2026-12-02 (§6). Cada cuenta de raíz inicializó, leyó lo que necesita y escribió su prefijo (46933340320 y 46941537473). Que una cuenta no pueda escribir el prefijo de otra no se probó (punto 1, HYPOTHESIS) |
 | Versiones fijadas con `.terraform.lock.hcl`, nombres, etiquetas obligatorias, README con terraform-docs, sin secretos, WIF sin llaves JSON (Convenciones obligatorias) | Demostrado en el repositorio | `versions.tf` y lock de cada raíz; Conftest `required_labels`; `bash scripts/docs.sh --check` → `PASS (33)` (2026-12-02); ADR 0001 y 0023 |
-| `fmt`, `validate`, `tflint` y checkov en cada PR; Conftest sobre el plan (Flujo del pipeline, pasos 1 y 2) | Diseñado y probado sin GCP | `pr.yml`; `policy-check.sh` → 138 pruebas y 43 planes de ejemplo con el resultado esperado (README, 24 nov 2026) |
-| Plan por etapa y entorno con resumen en el PR y costo con Infracost (paso 3) | Diseñado; Infracost es hueco (§5) | `pr.yml` con `GCP_ENABLED`; `plan-gate` |
-| Merge a `main` aplica dev; qa después de dev; prod con dos revisores (pasos 4 y 5) | Diseñado; los revisores son hueco (§5) | `apply.yml`: dev, prueba de humo de dev, qa y prod en cadena |
-| Drift diario (paso 6) | Diseñado <!-- PENDIENTE-RESULTADO: ejecución de drift.yml sin incidencias --> | `drift.yml` |
+| `fmt`, `validate`, `tflint` y checkov en cada PR; Conftest sobre el plan (Flujo del pipeline, pasos 1 y 2) | Demostrado | `pr.yml` en los PR #8 y #10 a #15. Con planes reales, Conftest rechazó el plan de dev de 46965605317 (`resource_locations`, punto 147) y `plan-gate` salió en rojo; en el commit siguiente, 46967947160 en verde. `policy-check.sh` → 138 pruebas y 43 planes de ejemplo con el resultado esperado (README, 24 nov 2026) |
+| Plan por etapa y entorno con resumen en el PR y costo con Infracost (paso 3) | Demostrado; Infracost es hueco (§5) | `pr.yml` con `GCP_ENABLED`: un plan por raíz, el trabajo `comentario del plan` y `plan-gate` (46965605317) |
+| Merge a `main` aplica dev; qa después de dev; prod con dos revisores (pasos 4 y 5) | Demostrado en parte; los revisores son hueco (§5) | `apply.yml`: dev, prueba de humo de dev, qa y prod en cadena (46941537473); con la prueba de humo en rojo, qa y prod se saltaron (46933340320). Las ejecuciones se lanzaron con `workflow_dispatch`; en las de `push` de los merges del día solo corrió `GCP habilitado` y las raíces se saltaron (por ejemplo, 46940917549) |
+| Drift diario (paso 6) | Demostrado | `drift.yml` 46974125950, lanzado a mano el 2026-12-02: ocho raíces sin cambios, sin incidencias y 0 recursos no administrados. La corrida programada no se revisó |
 | Ramas protegidas y CODEOWNERS por etapa (Gobierno) | Hueco (§5) | `.github/CODEOWNERS` con marcadores |
-| Una cuenta por etapa con mínimo privilegio, por WIF (Gobierno) | Demostrado en parte | Nueve cuentas creadas por `0-bootstrap`; su uso es el pendiente de la fila de IAM de §4.2 |
+| Una cuenta por etapa con mínimo privilegio, por WIF (Gobierno) | Demostrado en parte | Nueve cuentas creadas por `0-bootstrap`; cada raíz aplicó con la suya (fila de IAM de §4.2). El mínimo privilegio solo se probó en lo que despliega el escenario B (punto 97) |
 | Versionado semántico de módulos con etiquetas Git (Gobierno) | Hueco (§5) | Módulos por ruta relativa (ADR 0013) |
 | ADR en `docs/adr/` (Gobierno) | Demostrado | 29 ADR con su índice ([`adr/README.md`](adr/README.md)) |
-| Integración nocturna y extremo a extremo con Terratest (Estrategia de pruebas) | Hueco (§5); la organización de prueba es imposible | `tests/`; la prueba de humo de dev corre en `apply.yml` |
+| Integración nocturna y extremo a extremo con Terratest (Estrategia de pruebas) | Hueco (§5); la organización de prueba es imposible | `tests/`; la prueba de humo de dev corre en `apply.yml` y pasó en 46941537473, 46965091280 y 46971274044 |
 | README, diagramas, runbooks y ADR de regiones, GKE frente a VM y CI/CD (Documentación entregable) | Demostrado | `README.md`, cinco diagramas en `docs/diagramas/`, runbooks 01 a 05, ADR 0002, 0012 y 0007 |
 | Tres sesiones de transferencia de conocimiento (Documentación entregable) | Diseñado | [`transferencia-de-conocimiento.md`](transferencia-de-conocimiento.md); las sesiones no se registran en el repositorio |
 | Estimación de costos y mitigación (presupuesto, Infracost, apagado fuera de horario) (Riesgos y estimación de costos) | Demostrado en parte | [`estimacion-de-costos.md`](estimacion-de-costos.md); presupuesto creado; apagado fuera de horario diseñado y apagado en el despliegue (ADR 0028); Infracost es hueco |
@@ -260,17 +321,47 @@ Estados:
   §1.3).
 - **Crédito:** 5,605.01 MXN, 100 % disponible, vigente del 2026-11-26 al 2027-02-25, leído el
   2026-12-01 en Facturación → Créditos.
-- **`0-bootstrap`:** aplicado a mano el 2026-12-02, de 00:05 a 00:11 aproximadamente (hora
-  local), y grabado. Su estado quedó en
+- **`0-bootstrap`:** plan de ensayo el 2026-12-01 a las 23:13 (193 por crear, 0 cambios, 0
+  destrucciones); aplicado a mano el 2026-12-02, de 00:05 a 00:11 aproximadamente (hora local),
+  y grabado. Su estado quedó en
   `gs://bnt-bootstrap-ops-tfstate-eq2/0-bootstrap/default.tfstate`, y después de migrarlo
   `terraform plan -detailed-exitcode` salió con 0.
 - **APIs:** el 2026-12-02, después del apply, `gcloud services list --enabled` lista 61 APIs,
   todas declaradas en `0-bootstrap` o permitidas con motivo en `scripts/unmanaged-allowlist.txt`
   (commit `262ee5c`, PR #7).
-- **Primera ejecución de `apply.yml`** (46824239644, 2026-12-02): falló en `terraform init` del
-  trabajo `plan` de `1-base`. Con una raíz que todavía no tiene estado, el backend `gcs` toma el
-  candado y escribe un estado vacío al inicializarse aunque el plan lleve `-lock=false` (código
-  de Terraform 1.16.5, `internal/backend/remote-state/gcs/backend_state.go:113-121`), y la cuenta
-  de lectura `tf-read` no puede escribir en el bucket. El arreglo va en la rama
-  `fix/primer-plan-sin-estado`.
-  <!-- PENDIENTE-RESULTADO: número de la ejecución que pasó después del arreglo y qué cambió -->
+- **Primera ejecución de `apply.yml`** (46824239644, 2026-12-02, 00:23): falló en `terraform
+  init` del trabajo `plan` de `1-base`. Con una raíz que todavía no tiene estado, el backend `gcs`
+  toma el candado y escribe un estado vacío al inicializarse aunque el plan lleve `-lock=false`
+  (código de Terraform 1.16.5, `internal/backend/remote-state/gcs/backend_state.go:113-121`), y
+  la cuenta de lectura `tf-read` no puede escribir en el bucket. El arreglo es el PR #8
+  (`6ae3c78`): en la ejecución siguiente, 46929070967, el plan de `1-base` pasó en 26 s con el
+  aviso de que planeaba contra un estado vacío local.
+- **`1-base`:** en 46929070967 la huella del plan de `tf-read` y la del apply con `tf-base`
+  coincidieron (`Plan: 203 to add`, Conftest con 29 de 29 pruebas); el apply falló con el 400 de
+  la auditoría de `sqladmin.googleapis.com` y el 429 de cuentas de servicio por minuto, y dejó en
+  el estado lo creado. Con el PR #10, 46933340320 agregó los 85 recursos que faltaban
+  (`Apply complete! Resources: 85 added`).
+- **Hub, spokes y cargas sin cómputo:** 46933340320 aplicó el hub (36 recursos), el spoke de dev
+  (43) y las cargas de dev (12), cada uno con "Huella igual a la revisada"; 46941537473 (22.8
+  min, la primera cadena completa en verde) aplicó los spokes de qa y prod (43 cada uno) y sus
+  cargas (12 cada una). Las tres instancias de Cloud SQL tardaron unos 5 min cada una
+  (`Creation complete after 4m57s` y `4m58s`).
+- **Prueba de humo de dev:** falló en 46933340320 por tres causas en el código de la prueba
+  (punto 50) y pasó en 46941537473, 46965091280 y 46971274044, con `tf-read`: dev → Cloud SQL
+  `REACHABLE` y dev → on-premises con un túnel de VPN en la traza.
+- **Cloud Run, balanceador y Cloud Armor:** 46958993442 falló con un 403 al leer la imagen
+  (punto 42); con el PR #13, 46965091280 (14.2 min) creó en dev lo que faltaba (6 recursos) y en
+  prod todo (16). A las ~14:52, `gcloud run services list` dio `Ready=True` en los dos
+  servicios, la URL `run.app` respondió 404 y `curl http://<IP>/` un 301 a HTTPS.
+- **Certificados:** con `domain_names` de sslip.io (46971274044, 8.8 min; la verificación de
+  disponibilidad nueva se creó antes de borrar la anterior, punto 153), `gcloud compute
+  ssl-certificates list` dio `ACTIVE` en dev a las 15:20 y en los dos a las ~15:27; `curl
+  https://<nombre>/` dio 200 con `ssl_verify_result` 0 y la página del servicio de Cloud Run.
+- **Deriva y recursos no administrados:** `drift.yml` 46974125950 (2026-12-02, 15:25, 51 s), con
+  `tf-read`: las ocho raíces de las etapas 1 a 3 con `No changes. Your infrastructure matches the
+  configuration.`, ninguna incidencia de deriva abierta, y en Cloud Asset 438 recursos, 266
+  administrados, 91 hijos, 80 permitidos y `NO ADMINISTRADOS: 0`; el listado trae el proyecto
+  mismo (punto 118).
+- **Ejecuciones de `push`:** los merges de los PR #10 a #15 dispararon `apply.yml` por `push`
+  (por ejemplo 46933239651, 46940917549 y 46973889411), con las raíces saltadas: solo corrió el
+  trabajo `GCP habilitado` (`gh run view`).
