@@ -124,6 +124,15 @@ resource "google_monitoring_uptime_check_config" "this" {
       matcher = "CONTAINS_STRING"
     }
   }
+
+  # Cambiar el host (o cualquier atributo que fuerce el reemplazo) crea una verificación con otro
+  # ID. La API no borra una verificación que una alerta todavía usa ("will fail if the Uptime
+  # check configuration is referenced by an alert policy", referencia de
+  # projects.uptimeCheckConfigs.delete): primero se crea la nueva, la alerta pasa a usarla y
+  # después se borra la anterior.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "google_monitoring_alert_policy" "uptime" {

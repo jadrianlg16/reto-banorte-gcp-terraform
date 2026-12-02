@@ -1653,6 +1653,14 @@ Dónde: `stages/0-bootstrap/service_accounts.tf:277` (Monitoring) y `:108` (GKE)
 Si falla: agregar el rol de Monitoring más chico que nombre el error, nunca `monitoring.editor`
 (trae permisos de Service Usage); para GKE, el permiso que falte sin permisos sobre objetos de
 Kubernetes (propuesta).
+Encontrado el 2026-12-02, antes de que fallara: el `terraform plan -lock=false` de
+`stages/3-workloads/envs/dev` contra el estado real (cuenta del dueño), con el nombre de sslip.io
+de la IP real en `domain_names`, reemplaza la verificación de disponibilidad destruyendo primero
+(`-/+`, el host fuerza el reemplazo) mientras la alerta `uptime["web"]` todavía la usa. La
+referencia de `projects.uptimeCheckConfigs.delete` dice que el borrado "will fail if the Uptime
+check configuration is referenced by an alert policy". Corregido en
+`modules/observability/main.tf` con `create_before_destroy`. Que el reemplazo pase en el apply
+con los dominios es HYPOTHESIS hasta esa ejecución.
 
 **154. Regla 2 de la denegación con Service Usage.**
 Qué: la regla sin etiqueta niega además `serviceusage.googleapis.com/services.enable`,
