@@ -10,6 +10,27 @@ Lo que no está comprobado va marcado **HYPOTHESIS**. Costos: precios de lista l
 - **Facturación:** la cuenta está en **MXN** y el usuario tiene `roles/billing.admin` en ella. El compañero ya no hace falta para nada.
 - **Sufijos:** `name_suffix` (`stages/1-base/variables.tf:34`) y `bucket_name_suffix` (`stages/3-workloads/envs/*/variables.tf:577`) existen.
 
+**Estado al 2026-12-02** (detalle y evidencia en [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §3 y §6; horas locales):
+
+| Fase | Estado | Evidencia |
+|---|---|---|
+| 0 y 1 | Hecho | Decisiones de la sección 4 tomadas el 2026-12-01; crédito leído (5,605.01 MXN, `despliegue-prueba-gratuita.md` §1.1); `main` al día con los PR #5 a #7 |
+| 2 | Hecho | `0-bootstrap` aplicado a mano de 00:05 a 00:11 y grabado; segundo plan con el backend `gcs` sin cambios |
+| 3 | Hecho | Variables de GitHub; la primera subida de `GCP_TFVARS_JSON` desde PowerShell 5.1 llevó BOM y se volvió a subir desde Git Bash ([transferencia](transferencia-de-conocimiento.md)) |
+| 4 | Hecho en el cuarto intento | 46824239644 (`init`, PR #8), 46929070967 (`1-base`, PR #10), 46933340320 (prueba de humo, PR #11) y 46941537473, la primera cadena completa en verde. Arreglo del tablero de dev: PR #12 |
+| 5 | Hecho | 46958993442 falla (Artifact Registry Reader, PR #13); 46965091280 en verde con Cloud Run, balanceador y Cloud Armor en dev y prod; 46971274044 en verde con nombres de sslip.io y certificados `ACTIVE` (PR #14 antes) |
+| 6.1 | Hecho | `drift.yml` 46974125950: ocho raíces sin cambios y 0 recursos no administrados, después del PR #15 |
+| 6.2 | Sin registro | El recorrido por la consola no consta en la evidencia al escribir esto |
+| 6.3 | En curso | PR #16 (`fix/prueba-politica`, no se integra); su resultado se registra aparte |
+| 6.4 | No se hizo | Sin VM DNS ni MIG de prod (D10) |
+| 6.5 | Sin registro | La activación de SCC no consta en la evidencia |
+| 6.6 | Pendiente | Destroy de dev |
+| 6.7 | En curso | Esta rama, `verif/2026-12-02` |
+| 7 | En parte | Evidencia y grabaciones fuera del repositorio ([plan de la presentación](plan-presentacion-final.md) §2, "Grabaciones del 2026-12-02"); edición del video y entregables, pendientes |
+| 8 | Pendiente | Borrar el proyecto el 3 dic, si el dueño lo confirma; volver el repositorio a privado; desvincular la facturación |
+
+Riesgos de la sección 5 resueltos el 2026-12-02: R1 (crédito leído), R2 y R4 (las dos políticas de Cloud Armor, los routers, la VPN, los peerings y las tres instancias de Cloud SQL se crearon dentro de la cuota), R3 (etiquetas seguras con padre proyecto creadas en los spokes, punto 110), R5 en lo de Cloud SQL (la instancia REGIONAL de prod se creó; el tope de vCPU no se probó, no hay cómputo), R6 (WIF autenticó cada `apply`, puntos 123 y 156), R7 (huella del plan igual a la revisada y refresco con `tf-read` sin errores, puntos 50 y 117), R8 (la prueba de humo pasó después del PR #11; `UNKNOWN_IP` aceptado, punto 50), R9 (la imagen publicada por el dueño pasó Binary Authorization; el 403 era de lectura del repositorio, PR #13), R10 (sslip.io), R14 (la primera ejecución falló en cámara y se corrigió con PR) y R19 (0 no administrados después del PR #15). Siguen abiertos R12 (destroy del spoke), R13 (repositorio público), R15 (SCC sin organización), R16 (consumo después de cerrar el proyecto) y R18 (el presupuesto no avisa en prueba gratuita).
+
 ---
 
 ## 0. Resumen de las conclusiones

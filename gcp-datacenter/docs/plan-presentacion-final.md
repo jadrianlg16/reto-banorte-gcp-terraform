@@ -144,6 +144,21 @@ excluye. No se abre la página de IAM: enseña los miembros `user:` y `group:`.
   costos usa la estimación y, si llega a tiempo, el costo real del ensayo.
 - Subtítulos en español.
 
+**Grabaciones del 2026-12-02** (en bruto, fuera del repositorio; ejecuciones en
+[`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §3):
+
+| Escena | Qué quedó grabado |
+|---|---|
+| 0 | `0-bootstrap` aplicado a mano, de 00:05 a 00:11 (unos 6.7 min de video, completo) |
+| 3 | Las siete ejecuciones de `apply.yml` del día. Completas: 46933340320 (prueba de humo en rojo), **46941537473 (primera cadena completa en verde: la que sirve para la escena)**, 46958993442 (falla de Cloud Run), 46965091280 y 46971274044 (en verde). 46824239644 (falla en `init`) también; de 46929070967 solo sirven los primeros 5 min, porque la PC se bloqueó. Después del PR #8 (00:48) la sesión de Windows se bloqueó (00:49) y el relanzamiento esperó a las 10:50 (46929070967) |
+| 5 | Solo la prueba de humo dentro de las ejecuciones de `apply.yml`; sin Connectivity Test aparte ni VM DNS |
+| 6 | `drift.yml` 46974125950, completa |
+| 1, 2, 4 y 7 | Sin grabación al escribir esta nota. La escena 2 (PR #16) se graba junto con el destroy de dev (escena 7) |
+
+Para la lámina de resultados: `apply.yml` necesitó cuatro intentos y tres arreglos (PR #8, #10
+y #11) hasta la primera cadena completa en verde; no se dice "de principio a fin sin errores" de
+una sola corrida (plan de cierre, §7.4).
+
 ## 3. Íconos y herramientas
 
 | Necesidad | Propuesta |
