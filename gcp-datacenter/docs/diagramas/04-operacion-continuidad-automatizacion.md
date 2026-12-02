@@ -1,8 +1,10 @@
 # Diagrama 4: seguridad, operación y continuidad
 
 Quién puede cambiar qué, cómo nos enteramos de un cambio o una falla, cómo se apagan dev y qa
-de noche y cómo se recupera prod en `us-east4`. Es diseño: nada ha corrido contra GCP y los
-objetivos de RPO y RTO no se han medido. El pipeline tiene su propio
+de noche y cómo se recupera prod en `us-east4`. Es el diseño. El 2026-12-02 se aplicaron en el
+proyecto real la auditoría, las alertas y el monitoreo, y `drift.yml` corrió una vez
+([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)); el apagado de noche, Backup
+and DR y la DR no se aplicaron, y los objetivos de RPO y RTO no se han medido. El pipeline tiene su propio
 [diagrama 5](05-pipeline.md).
 
 ![Seguridad y operación: quién cambia qué y cómo nos enteramos](img/04-seguridad-y-operacion.png)

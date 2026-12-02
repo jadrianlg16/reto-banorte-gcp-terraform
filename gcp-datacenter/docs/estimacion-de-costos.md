@@ -9,8 +9,13 @@ y ese mismo día se ajustó a las llaves de KMS por entorno de DR y a la VM DNS 
 onprem-sim (ver los cambios más abajo). La estimación del diseño anterior de 10 proyectos se
 conserva en la rama `archivo/multiproyecto`.
 
-**Estado:** nada se ha aplicado. Esto es una estimación de diseño, no una factura. Cuando el
-pipeline tenga acceso a GCP, Infracost calcula el costo del plan real en cada PR (§6.3).
+**Estado:** esto es una estimación de diseño, no una factura. El 2026-12-02 se aplicó el
+escenario B en el proyecto real, con una diferencia: el balanceador externo y Cloud Armor solo en
+dev y prod, no en qa
+([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §0 y §2). No se ha registrado
+todavía una cifra real de facturación; el crédito de la prueba gratuita y el presupuesto están
+en ese documento, §1.1. Infracost calcularía el costo del plan real en cada PR (§6.3), pero sigue
+sin el secreto `INFRACOST_API_KEY` y `pr.yml` omite el costo.
 
 ## Resumen
 

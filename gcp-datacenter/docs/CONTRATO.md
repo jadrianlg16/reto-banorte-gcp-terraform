@@ -12,6 +12,8 @@ Estado al 24 nov 2026: todo se construye y se prueba **sin acceso a GCP**. Nada 
 Toda la landing zone vive en un proyecto que crea una persona; la organización es opcional
 (ADR 0029 §1). Lo que este documento describe es lo que hace el código del commit en el que se
 escribió; lo que solo un apply confirma está en [`pendientes-apply.md`](pendientes-apply.md).
+Al 2026-12-02 el código se aplicó en el proyecto real, sin organización y en prueba gratuita; los
+resultados están en [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md).
 
 Índice: 1 Reglas · 2 Decisiones cerradas · 3 Estructura · 4 Convenciones · 5 Plan IP ·
 6 Estado e identidad · 7 Etapas · 8 Módulos · 9 Políticas, pruebas y pipeline ·

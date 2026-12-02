@@ -2,7 +2,10 @@
 
 Hub y spokes en el proyecto único, con el plan de direccionamiento de §5 del contrato (X = 10
 dev, 20 qa, 30 prod), la conectividad híbrida, el DNS, la salida a internet y el acceso a las APIs
-de Google. Es diseño: nada se ha aplicado.
+de Google. Es el diseño. El 2026-12-02 se aplicaron en el proyecto real el hub, `onprem-sim` con
+sus dos HA VPN y los tres spokes, sin la VM DNS de `onprem-sim` y con el balanceador externo solo
+en dev y prod ([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)). Que las
+sesiones BGP y la resolución de DNS de on-premises funcionen no se ha comprobado.
 
 ![Red: hub-and-spoke en un solo proyecto, dos regiones](img/02-red.png)
 
