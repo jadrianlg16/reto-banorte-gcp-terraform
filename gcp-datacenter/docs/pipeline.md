@@ -202,8 +202,9 @@ código de ese commit encima de lo que ya aplicó una ejecución más nueva. Reg
 
 Son las mismas rutas con las que se dispara `apply.yml` (`paths` del `push`, con las exclusiones
 `!gcp-datacenter/docs/**` y `!gcp-datacenter/**.md` al final; `selftest.sh` comprueba que los
-dos eligen los mismos archivos). Que GitHub aplique así los patrones `!` es **VERIFICAR**: un
-merge de solo documentación no debe disparar `apply.yml` (pendiente 144). Por eso un commit que
+dos eligen los mismos archivos). Que GitHub aplique así los patrones `!` se comprobó el
+25 nov 2026 para `gcp-datacenter/docs/**`: un merge de solo documentación no disparó
+`apply.yml` (pendiente 144); un `.md` fuera de `docs/` sigue sin probar. Por eso un commit que
 deja vieja a una ejecución siempre encola otra:
 la `concurrency` `apply-gcp-datacenter` la deja esperando hasta que la vieja termine (o falle
 por esta regla) y entonces planea y aplica desde `1-base` con el código nuevo.
