@@ -23,6 +23,12 @@
 # servicemanagement, serviceusage y cloudapis están en todo proyecto. Si otra API aparece como
 # dependencia, se declara en 0-bootstrap o se agrega aquí con motivo.
 ^serviceusage\.googleapis\.com/Service projects/[0-9]+/services/(autoscaling|containerfilesystem|containerregistry|networkconnectivity|bigquerystorage|bigquerymigration|storage-api|storage-component|sql-component|servicemanagement|serviceusage|cloudapis)\.googleapis\.com( |$)  # APIs que Google habilita como dependencia o en todo proyecto (lista cerrada, ver arriba)
+# Comprobado el 2026-12-01 con `gcloud services list --enabled` en el proyecto real, antes de
+# 0-bootstrap: Google habilita por defecto estas APIs en todo proyecto nuevo (BigQuery y sus
+# servicios, Dataform, Dataplex, Datastore, Analytics Hub, App Topology y Telemetry). Ningún
+# recurso del código las usa; sin esta regla, el trabajo de recursos no administrados las
+# reporta y drift.yml sale en rojo.
+^serviceusage\.googleapis\.com/Service projects/[0-9]+/services/(analyticshub|apptopology|bigquery|bigqueryconnection|bigquerydatapolicy|bigquerydatatransfer|bigqueryreservation|dataform|dataplex|datastore|telemetry)\.googleapis\.com( |$)  # APIs que Google habilita por defecto en proyectos nuevos (comprobado el 2026-12-01, lista cerrada)
 ^logging\.googleapis\.com/LogBucket .*/buckets/_(Default|Required)( |$)  # buckets de registros que crea Cloud Logging en cada proyecto
 ^logging\.googleapis\.com/LogSink .*/sinks/_(Default|Required)( |$)  # sinks que crea Cloud Logging en cada proyecto
 ^iam\.googleapis\.com/ServiceAccount .* (Compute Engine default service account|App Engine default service account)$  # cuentas por defecto que crea Google al habilitar la API
