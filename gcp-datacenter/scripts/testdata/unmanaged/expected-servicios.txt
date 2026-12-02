@@ -1,0 +1,6 @@
+NO ADMINISTRADO compute.googleapis.com/Address projects/111111111111/regions/us-central1/addresses/nat-auto-ip-manual
+NO ADMINISTRADO container.googleapis.com/NodePool projects/111111111111/locations/us-central1/clusters/bnt-dev-app-gke/nodePools/manual
+NO ADMINISTRADO dns.googleapis.com/ManagedZone projects/111111111111/managedZones/1000000000000000009
+NO ADMINISTRADO dns.googleapis.com/ResourceRecordSet projects/111111111111/locations/global/managedZones/1000000000000000009/rrsets/manual.example./A
+NO ADMINISTRADO run.googleapis.com/Revision projects/111111111111/locations/us-central1/revisions/manual-run-00001-xyz
+NO ADMINISTRADO run.googleapis.com/Service projects/111111111111/locations/us-central1/services/manual-run

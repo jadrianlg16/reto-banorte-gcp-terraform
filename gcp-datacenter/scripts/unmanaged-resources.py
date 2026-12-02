@@ -30,13 +30,20 @@ Cómo decide que un recurso está administrado:
 0. El proyecto mismo: lo crea una persona y no lo administra ninguna raíz (ADR 0029 §1).
 1. Nombre exacto. De cada instancia de recurso del estado se toman `id` y `self_link`, más
    formas construidas para tipos cuyo `id` no es el nombre de Cloud Asset
-   (cuenta de servicio por `unique_id`, API habilitada, métrica de log). Los nombres se
+   (cuenta de servicio por `unique_id`, API habilitada, métrica de log, zona de Cloud DNS por
+   su `managed_zone_id`, política de Binary Authorization `projects/<p>/policy`). Los nombres se
    normalizan: sin `//servicio.googleapis.com/`, sin `https://host/version/`, y cada
    `projects/<id>` se pasa a `projects/<número>`.
-2. Hijo de un recurso administrado: el nombre empieza con el de un recurso administrado de al
-   menos cuatro segmentos más "/" (versiones de llaves KMS, revisiones de Cloud Run,
-   versiones de secretos, que se cargan a mano por diseño, ADR 0015). Los proyectos y
-   ubicaciones no cuentan como padres, y los node pools de GKE no se aceptan por esta regla.
+2. Hijo de un recurso administrado de al menos cuatro segmentos, por cualquiera de dos caminos:
+   a. el nombre empieza con el del recurso administrado más "/" (versiones de llaves KMS,
+      versiones de secretos, que se cargan a mano por diseño, ADR 0015; registros de una zona
+      de Cloud DNS administrada);
+   b. el padre que declara Cloud Asset (`parentFullResourceName`, normalizado como el nombre)
+      es el recurso administrado. Las revisiones de Cloud Run no cuelgan de la ruta del
+      servicio (projects/<p>/locations/<región>/revisions/<servicio>-<n>-<sufijo>), pero su
+      padre es el servicio (comprobado el 2026-12-02 en el listado del proyecto real).
+   Los proyectos y ubicaciones no cuentan como padres (todo recurso tiene de padre al
+   proyecto), y los node pools de GKE no se aceptan por esta regla.
 3. Instancia o disco de un grupo administrado (MIG) del estado: nombre
    `<base_instance_name>-xxxx` en el mismo proyecto.
 4. Regla de la lista de permitidos: una expresión regular sobre
@@ -154,6 +161,17 @@ def build_managed(states, aliases=None):
             # El id de la métrica de log es solo su nombre (HIPÓTESIS: esquema de google 6.x);
             # Cloud Asset la nombra projects/<proyecto>/metrics/<nombre> (modules/audit-alerts).
             raw.add("projects/%s/metrics/%s" % (project, attrs["name"]))
+        elif rtype == "google_dns_managed_zone" and project and attrs.get("managed_zone_id") not in (None, ""):
+            # El id es projects/<p>/managedZones/<nombre>, pero Cloud Asset nombra la zona por su
+            # ID numérico y sus registros cuelgan de la forma con locations/global (comprobado el
+            # 2026-12-02 en el listado del proyecto real).
+            zone_id = attrs["managed_zone_id"]
+            raw.add("projects/%s/managedZones/%s" % (project, zone_id))
+            raw.add("projects/%s/locations/global/managedZones/%s" % (project, zone_id))
+        elif rtype == "google_binary_authorization_policy" and project:
+            # El id es projects/<p>; Cloud Asset la nombra projects/<p>/policy (comprobado el
+            # 2026-12-02 en el listado del proyecto real).
+            raw.add("projects/%s/policy" % project)
         elif rtype in ("google_compute_region_instance_group_manager", "google_compute_instance_group_manager"):
             base = attrs.get("base_instance_name")
             if base and project:
@@ -168,13 +186,16 @@ def build_managed(states, aliases=None):
     return managed, parents, mig_patterns, aliases
 
 
-def managed_class(name, atype, managed, parents, mig_patterns):
-    """"managed", "child" o "mig" si un estado administra el recurso (nombre canónico); si no, None."""
+def managed_class(name, atype, managed, parents, mig_patterns, parent=None):
+    """"managed", "child" o "mig" si un estado administra el recurso (nombre canónico); si no, None.
+
+    parent: `parentFullResourceName` del recurso, normalizado y canónico (None si no lo trae).
+    """
     if not name:
         return None
     if name in managed:
         return "managed"
-    if atype not in CHILD_RULE_EXCLUDED and any(name.startswith(p + "/") for p in parents):
+    if atype not in CHILD_RULE_EXCLUDED and (parent in parents or any(name.startswith(p + "/") for p in parents)):
         return "child"
     if any(p.match(name) for p in mig_patterns):
         return "mig"
@@ -213,7 +234,8 @@ def classify(assets, managed, parents, mig_patterns, aliases, rules, project_num
         elif atype == PROJECT_ASSET_TYPE and name == "projects/" + project_number:
             result["project"].append(entry)
         else:
-            cls = managed_class(name, atype, managed, parents, mig_patterns)
+            parent = canonical(normalize(asset.get("parentFullResourceName")), aliases)
+            cls = managed_class(name, atype, managed, parents, mig_patterns, parent)
             if cls:
                 result[cls].append(entry)
                 continue

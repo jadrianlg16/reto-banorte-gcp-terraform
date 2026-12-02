@@ -8,9 +8,13 @@
 # Se evalúa con search sobre "<assetType> <nombre normalizado> <displayName>"; el nombre
 # normalizado no lleva //servicio.googleapis.com/ y usa el número del proyecto.
 #
-# VERIFICAR-EN-APPLY: cada regla se escribió con la documentación de Google, no con el proyecto
-# real. En la primera corrida, revisar lo que queda permitido y lo que sale como no
-# administrado, y ajustar aquí (nunca agregar una regla que cubra un tipo completo sin motivo).
+# VERIFICAR-EN-APPLY: las reglas se escribieron con la documentación de Google. La primera
+# corrida con el proyecto real fue el 2026-12-02 (el trabajo de drift.yml reproducido a mano):
+# salieron 103 no administrados; aquí se ajustó la regla de rutas por defecto y se agregaron las
+# direcciones que crea Google y los respaldos de Cloud SQL (el resto se resolvió en el script).
+# Las reglas sin "comprobado" siguen sin confirmar: en cada corrida, revisar lo que queda
+# permitido y lo que sale como no administrado, y ajustar aquí (nunca agregar una regla que
+# cubra un tipo completo sin motivo).
 # La red `default` no se permite: se borra a mano antes de 0-bootstrap (runbook 01) y, si sigue
 # ahí, se reporta.
 
@@ -36,13 +40,41 @@
 ^logging\.googleapis\.com/LogBucket .*/buckets/_(Default|Required)( |$)  # buckets de registros que crea Cloud Logging en cada proyecto
 ^logging\.googleapis\.com/LogSink .*/sinks/_(Default|Required)( |$)  # sinks que crea Cloud Logging en cada proyecto
 ^iam\.googleapis\.com/ServiceAccount .* (Compute Engine default service account|App Engine default service account)$  # cuentas por defecto que crea Google al habilitar la API
-^compute\.googleapis\.com/Route .*/routes/default-route-[0-9a-f]+( |$)  # rutas por defecto de cada VPC y subred
+# Rutas por defecto: la forma default-route-r-<hex> se vio en el listado del proyecto real el
+# 2026-12-02 (18 rutas, todas con description "Default local route to the subnetwork <rango>").
+^compute\.googleapis\.com/Route .*/routes/default-route-(r-)?[0-9a-f]+( |$)  # rutas por defecto de cada VPC y subred
 ^compute\.googleapis\.com/Route .*/routes/peering-route-[0-9a-f]+( |$)  # rutas que importa un peering de VPC
 ^compute\.googleapis\.com/(Instance|Disk|InstanceGroup|InstanceGroupManager|InstanceTemplate) .*/gke-[a-z0-9-]+( |$)  # nodos, discos, grupos y plantillas que crea GKE para los node pools
 ^compute\.googleapis\.com/Firewall .*/firewalls/(gke|k8s)-[a-z0-9-]+( |$)  # reglas de firewall que crea GKE para el clúster y sus Services
 ^compute\.googleapis\.com/(ForwardingRule|BackendService|HealthCheck|TargetPool|NetworkEndpointGroup|UrlMap|TargetHttpProxy|TargetHttpsProxy) .*/(k8s[0-9]?-[a-z0-9-]+|a[0-9a-f]{31})( |$)  # balanceadores y NEG que crea GKE para Services e Ingress
 ^container\.googleapis\.com/NodePool .*/nodePools/default-pool( |$)  # pool por defecto que GKE crea y Terraform elimina (remove_default_node_pool) mientras el índice se actualiza
 ^cloudbilling\.googleapis\.com/ProjectBillingInfo  # facturación del proyecto: atributo de google_project, no un recurso aparte
+
+# Direcciones que reserva Google para un servicio que declara el código. Comprobado el 2026-12-02
+# en el listado del proyecto real: Cloud Asset no trae el campo description en ninguna de las
+# tres familias, así que cada regla se apoya en el nombre, el estado de la dirección y el recurso
+# de Terraform que la origina. Solo direcciones regionales con la forma exacta de cada
+# familia: una dirección reservada a mano con otro nombre sigue saliendo como no administrada.
+# - dns-forwarding-<hex>: puntos de entrada del reenvío entrante de la política de Cloud DNS del
+#   hub (enable_inbound_forwarding = true en 2-networks); dos RESERVED, una en cada región del
+#   hub, con una IP interna de la subred del hub de esa región.
+# - nat-auto-ip-<n>-<n>-<n>: IP externas de Cloud NAT con asignación automática
+#   (nat_ip_allocate_option = AUTO_ONLY en los spokes); IN_USE.
+# - serverless-ipv4-cloudrun-<n>: IP internas de la salida directa a la VPC de Cloud Run
+#   (vpc_access.network_interfaces en 3-workloads); RESERVED, dentro de la subred de Cloud Run
+#   del spoke del entorno del servicio.
+^compute\.googleapis\.com/Address projects/[0-9]+/regions/[a-z0-9-]+/addresses/dns-forwarding-[0-9a-f]+( |$)  # reenvío entrante de la política de Cloud DNS del hub (comprobado el 2026-12-02)
+^compute\.googleapis\.com/Address projects/[0-9]+/regions/[a-z0-9-]+/addresses/nat-auto-ip-[0-9]+-[0-9]+-[0-9]+( |$)  # IP que asigna Cloud NAT con AUTO_ONLY (comprobado el 2026-12-02)
+^compute\.googleapis\.com/Address projects/[0-9]+/regions/[a-z0-9-]+/addresses/serverless-ipv4-cloudrun-[0-9]+( |$)  # salida directa a la VPC de Cloud Run (comprobado el 2026-12-02)
+
+# Respaldos de Cloud SQL. Comprobado el 2026-12-02 en el listado del proyecto real: tres
+# respaldos projects/<número>/backups/<uuid> con description "Backup created automatically during
+# an update operation after enabling point-in-time recovery". Se espera que los automáticos
+# diarios de las instancias tengan la misma forma (HIPÓTESIS, sin comprobar). Riesgo aceptado: la
+# regla no ve la descripción y un respaldo bajo demanda hecho a mano tiene el mismo nombre, así
+# que tampoco se reporta. Un respaldo es un dato de una instancia administrada, no
+# infraestructura.
+^sqladmin\.googleapis\.com/Backup projects/[0-9]+/backups/[0-9a-f-]+( |$)  # respaldos de Cloud SQL (automáticos o bajo demanda; riesgo aceptado, ver arriba)
 
 # Imágenes de contenedor: las publica CI o una persona a propósito (runbook 02), no Terraform.
 # Dentro de un repositorio que administra 1-base ya salen como hijas del repositorio (regla 2 del
