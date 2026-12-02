@@ -19,11 +19,13 @@ Para desplegarlo por primera vez en un proyecto propio (desde crear el proyecto 
 destroy, con un prompt para Claude Code): [`docs/guia-colaborador-gcp.md`](docs/guia-colaborador-gcp.md).
 Lo que falta para terminar el proyecto: [`docs/backlog.md`](docs/backlog.md). Sesiones para
 entregar la operación: [`docs/transferencia-de-conocimiento.md`](docs/transferencia-de-conocimiento.md).
+Despliegue en el proyecto real, sin organización y en prueba gratuita (limitaciones, cambios y cobertura de la especificación): [`docs/despliegue-prueba-gratuita.md`](docs/despliegue-prueba-gratuita.md).
 
 ## Arquitectura en breve
 
 - **Un proyecto, tres entornos.** Una persona crea el proyecto y lo liga a una cuenta de
-  facturación de pago; ninguna raíz lo crea ni lo borra. `dev`, `qa` y `prod` conviven en él,
+  facturación (la prueba gratuita alcanza para el despliegue mínimo y no admite aumentos de
+  cuota); ninguna raíz lo crea ni lo borra. `dev`, `qa` y `prod` conviven en él,
   separados por una VPC por entorno, por los nombres `<prefix>-<env>-` y la etiqueta `env`, y
   por una cuenta del pipeline por entorno ligada a su entorno de GitHub (ADR 0029 §9). Lo que
   ya no separa (los permisos sin condición de las cuentas de entorno sobre Compute, Cloud Run,
@@ -47,11 +49,13 @@ entregar la operación: [`docs/transferencia-de-conocimiento.md`](docs/transfere
   trabajo `apply` de `_terraform-root.yml` en `main` (`job_workflow_ref` exacto), disparado por
   `push` o `workflow_dispatch` y en su entorno de GitHub (`attribute.deploy`); `tf-read`, de
   cualquier trabajo del repositorio ([0007](docs/adr/0007-ci-cd-con-github-actions.md),
-  [0023](docs/adr/0023-endurecimiento-de-la-identidad-del-pipeline.md)). Una política de
-  denegación en el proyecto, con cuatro reglas, protege el estado y las cuentas con la etiqueta
-  `<prefix>-proteccion`, niega a las nueve cuentas pedir tokens o firmas de cualquier cuenta de
-  servicio y cambiar los servicios habilitados, y niega a todos crear llaves de cuentas de
-  servicio (HYPOTHESIS que la etiqueta y la denegación funcionen sin organización, ADR 0029 §5).
+  [0023](docs/adr/0023-endurecimiento-de-la-identidad-del-pipeline.md)). Con organización, una
+  política de denegación en el proyecto, con cuatro reglas, protege el estado y las cuentas con
+  la etiqueta `<prefix>-proteccion`, niega a las nueve cuentas pedir tokens o firmas de cualquier
+  cuenta de servicio y cambiar los servicios habilitados, y niega a todos crear llaves de cuentas
+  de servicio. Sin organización no se puede crear: `roles/iam.denyAdmin` no se da en un proyecto
+  suelto (pendiente 93), así que la etapa 0 se aplica con `enable_deny_policy = false` y
+  `enable_protection_tags = false` (riesgo aceptado, ADR 0029 §5).
   Las cuentas de ejecución de las cargas (`<prefix>-<env>-<app>-<uso>`) las crea `1-base` con
   sus permisos; la cuenta de cargas de cada entorno solo puede adjuntar las de su entorno, y sus
   roles de Cloud SQL, GKE (`container.clusterAdmin`) y Backup and DR van condicionados a los
@@ -112,7 +116,7 @@ entregar la operación: [`docs/transferencia-de-conocimiento.md`](docs/transfere
 | Ruta | Contenido |
 |---|---|
 | `modules/` | 24 módulos propios, cada uno con `README.md`, `examples/basic/` y `tests/` (contrato §8) |
-| `stages/0-bootstrap` | La aplica una persona, a mano. Todas las APIs del proyecto, llave y bucket de estado (multirregión), las nueve cuentas del pipeline con sus roles de proyecto, cuatro roles personalizados, WIF, etiqueta de protección y política de denegación, `tagUser` de los agentes de GKE y de las APIs, cuenta de Compute por defecto sin Editor, presupuesto del proyecto; con organización, políticas de organización y VPC-SC opcional |
+| `stages/0-bootstrap` | La aplica una persona, a mano. Todas las APIs del proyecto, llave y bucket de estado (multirregión), las nueve cuentas del pipeline con sus roles de proyecto, cuatro roles personalizados, WIF, etiqueta de protección y política de denegación (solo con organización), `tagUser` de los agentes de GKE y de las APIs, cuenta de Compute por defecto sin Editor, presupuesto del proyecto; con organización, políticas de organización y VPC-SC opcional |
 | `stages/1-base` | Lo que existe una vez por proyecto: configuración de auditoría, sink y bucket de logs, alertas de auditoría, canal de operaciones opcional, contactos esenciales y SCC opcional; llaveros KMS y contenedores de secretos por entorno; repositorios de Artifact Registry y la política de Binary Authorization; cuentas de ejecución de cada entorno y aplicación con sus permisos (y la de la VM DNS de `onprem-sim`, si se pide); IAM de personas |
 | `stages/2-networks` | Raíz del hub (ADR 0014): VPC hub, VPN primaria y de DR, DNS, políticas de firewall de red del hub y de `onprem-sim`, VM DNS de prueba de `onprem-sim` opcional |
 | `stages/2-networks/envs/{dev,qa,prod}` | Un spoke por entorno: VPC, Cloud NAT, PSA, peering con el hub, política de firewall de red con sus etiquetas seguras (y `tagUser` de la cuenta de cargas del entorno sobre sus valores) y zonas de las APIs de Google hacia el VIP |
@@ -145,7 +149,9 @@ entregar la operación: [`docs/transferencia-de-conocimiento.md`](docs/transfere
 Ya no hace falta crear una organización. Lo que sí hace falta:
 
 - **Un proyecto de GCP creado a mano** (consola o `gcloud`) y ligado a una cuenta de
-  facturación **de pago** (`gcloud billing accounts list`). Entra a Terraform como
+  facturación (`gcloud billing accounts list`). La prueba gratuita alcanza para el despliegue
+  mínimo y no admite aumentos de cuota
+  ([`docs/despliegue-prueba-gratuita.md`](docs/despliegue-prueba-gratuita.md) §1). Entra a Terraform como
   `project_id`; ninguna raíz lo crea ni lo borra (ADR 0029 §1). Si el proyecto está dentro de
   una organización, `org_id` (y `access_policy_id`, si la organización tiene política de Access
   Context Manager) encienden lo opcional de `0-bootstrap`. Van en su `terraform.tfvars`, con
@@ -156,11 +162,12 @@ Ya no hace falta crear una organización. Lo que sí hace falta:
   proyecto, que comparten los tres entornos (ADR 0029 §10).
 - **La persona que corre `0-bootstrap`**, con credenciales de aplicación
   (`gcloud auth application-default login`) y estos roles (README de la etapa 0):
-  `roles/owner` en el proyecto, `roles/iam.denyAdmin` (la política de denegación; `owner` no lo
-  incluye) y `roles/billing.costsManager` en la cuenta de facturación (presupuesto). Con
-  `org_id`, además `roles/orgpolicy.policyAdmin` en la organización (crea las políticas de
-  organización del proyecto); con `access_policy_id`, `roles/accesscontextmanager.policyAdmin`
-  (crea el perímetro).
+  `roles/owner` en el proyecto y `roles/billing.costsManager` en la cuenta de facturación
+  (presupuesto). Con `org_id`, además `roles/orgpolicy.policyAdmin` en la organización (crea las
+  políticas de organización del proyecto) y, para la política de denegación,
+  `roles/iam.denyAdmin` en la organización (`owner` no lo incluye; sin organización no se puede
+  dar y la etapa va con `enable_deny_policy = false`, pendiente 93); con `access_policy_id`,
+  `roles/accesscontextmanager.policyAdmin` (crea el perímetro).
 - **Opcional:** grupos de solo lectura para personas (`groups` de `1-base`: `readers`,
   `security_admins` y `auditors`; solo grupos, nunca `user:`), y Security Command Center
   activado a mano en el proyecto antes de `enable_scc_notification = true` (el proveedor 6.x no

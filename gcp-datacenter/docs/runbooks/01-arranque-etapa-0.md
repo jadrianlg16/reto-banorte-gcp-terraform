@@ -3,7 +3,7 @@
 ## Objetivo
 
 Dejar listo, una sola vez, el proyecto único de la landing zone (ADR
-[0029](../adr/0029-un-solo-proyecto.md)): crear el proyecto con facturación de pago, revisar sus
+[0029](../adr/0029-un-solo-proyecto.md)): crear el proyecto ligado a la facturación, revisar sus
 cuotas, borrar la red `default`, habilitar las APIs mínimas, aplicar `stages/0-bootstrap` con
 estado local, migrar ese estado al bucket que crea la etapa y sacar las salidas que necesita
 GitHub. Incluye los controles del CIS que viven fuera de Terraform.
@@ -26,14 +26,15 @@ primer despliegue ([pendientes](../pendientes-apply.md), puntos 1, 2, 9, 13, 22,
   `tests/0-bootstrap.tftest.hcl` con `override_during`, ADR 0021), Google Cloud CLI (`gcloud`),
   GitHub CLI (`gh`) con sesión en el repositorio, `jq` y Git. Usa siempre la misma versión de
   Terraform para esta etapa: Terraform no abre un estado escrito por una versión más nueva.
-- **Cuenta de facturación de pago.** Según Google, con la prueba gratuita no se pueden pedir
-  aumentos de cuota ([funciones de la prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features)).
+- **Cuenta de facturación.** La prueba gratuita alcanza para el despliegue mínimo, pero según
+  Google no admite aumentos de cuota ([funciones de la prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features)).
+  Qué cabe y qué se apaga en ella: [`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md).
 - **Roles de la persona que aplica** (`stages/0-bootstrap/README.md`, "Cómo se ejecuta"):
 
   | Rol | Dónde | Para qué |
   |---|---|---|
   | `roles/owner` | el proyecto | todo lo de la etapa |
-  | `roles/iam.denyAdmin` | el proyecto | la política de denegación, si `enable_deny_policy = true`; `owner` no lo incluye |
+  | `roles/iam.denyAdmin` | la organización | solo con organización: la política de denegación (`enable_deny_policy = true`); `owner` no lo incluye. En un proyecto sin organización no se puede dar (pendiente 93) |
   | `roles/billing.costsManager` | la cuenta de facturación | el presupuesto del proyecto |
   | `roles/orgpolicy.policyAdmin` | la organización | solo con `org_id`: esta etapa crea las políticas de organización del proyecto (pendiente 125) |
   | `roles/accesscontextmanager.policyAdmin` (o `policyEditor` sobre la política) | la organización | solo con `access_policy_id`: esta etapa crea el perímetro de VPC-SC (pendiente 126) |
@@ -51,7 +52,7 @@ primer despliegue ([pendientes](../pendientes-apply.md), puntos 1, 2, 9, 13, 22,
 Las rutas son relativas a `gcp-datacenter/`. `<ID>` es el ID del proyecto y `<correo>`, la cuenta
 de la persona que aplica.
 
-1. **Crear el proyecto a mano con facturación de pago.** Ninguna raíz crea ni borra el proyecto
+1. **Crear el proyecto a mano y ligarlo a la facturación.** Ninguna raíz crea ni borra el proyecto
    (ADR 0029 §1).
 
    ```bash
@@ -78,14 +79,12 @@ de la persona que aplica.
      --filter="bindings.members:user:<correo>" --format="value(bindings.role)"
    ```
 
-   Si falta `roles/iam.denyAdmin`, quien es `owner` puede darlo en el proyecto:
-
-   ```bash
-   gcloud projects add-iam-policy-binding <ID> --member="user:<correo>" --role="roles/iam.denyAdmin"
-   ```
-
-   Que ese rol se pueda dar en un proyecto sin organización es HYPOTHESIS. Si no se puede, se
-   aplica con `enable_deny_policy = false` (paso 5) y se anota en el punto 32 de los pendientes.
+   `roles/iam.denyAdmin` no se puede dar en un proyecto sin organización: falló el 2026-12-01
+   con `Role roles/iam.denyAdmin is not supported for this resource`, y un rol personalizado
+   tampoco lo sustituye (punto 93 de los pendientes). Sin organización, la etapa se aplica con
+   `enable_deny_policy = false` y `enable_protection_tags = false` (paso 5). Con organización,
+   el rol se da en la organización, como pide la
+   [documentación de denegación](https://docs.cloud.google.com/iam/docs/deny-access).
 
 2. **Revisar las cuotas el primer día.** Los tres entornos comparten las cuotas del proyecto y la
    documentación no da sus valores por defecto (ADR 0029 §10). Las de Compute Engine se leen con
@@ -111,8 +110,11 @@ de la persona que aplica.
    | Instancias de Cloud SQL | una por entorno y, en prod con `enable_dr`, su réplica |
 
    Los límites que no salen en esa lista (por ejemplo, peerings por red) están en la consola, en
-   IAM y administración → Cuotas y límites del sistema (HYPOTHESIS de la ruta). Pide los
-   aumentos ahí antes de seguir; tardan. Anota lo que encuentres en el punto 9 de los pendientes.
+   IAM y administración → Cuotas y límites del sistema (HYPOTHESIS de la ruta). Con cuenta de
+   pago, pide los aumentos ahí antes de seguir; tardan. En prueba gratuita no se pueden pedir: el
+   despliegue tiene que caber en los límites por defecto
+   ([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md) §1.2). Anota lo que
+   encuentres en el punto 9 de los pendientes.
 
 3. **Borrar la red `default`.** El proyecto la trae con reglas de firewall abiertas y el diseño no
    la usa (ADR 0029 §6). Aparece con la API de Compute Engine del paso 2 (HYPOTHESIS). Primero sus
@@ -165,8 +167,8 @@ de la persona que aplica.
    | `github_repository`, `github_repository_id`, `github_repository_owner_id` | el nombre es informativo; WIF confía en los dos números (entre comillas) |
    | `state_bucket_location`, `state_bucket_dual_regions` | `US` por defecto. **No se cambia después del primer apply** (ADR 0022) |
    | `budget_amount` | monto mensual del presupuesto |
-   | `enable_protection_tags` | `true`. `false` solo si un apply demuestra que las etiquetas no funcionan en el proyecto: quita la regla con etiqueta y deja las otras tres de la denegación (sin condición, valores de secretos y llaves para todos) |
-   | `enable_deny_policy` | `true`. Exige `roles/iam.denyAdmin`. `false` quita la política de denegación entera, también la regla que niega a todos crear llaves de cuentas de servicio |
+   | `enable_protection_tags` | Sin organización, `false`: solo la usa la regla 1 de la denegación y sin ella no protege nada. Con organización, `true`; `false` solo si un apply demuestra que las etiquetas no funcionan en el proyecto: quita la regla con etiqueta y deja las otras tres de la denegación (sin condición, valores de secretos y llaves para todos) |
+   | `enable_deny_policy` | Sin organización, `false`: nadie puede tener `roles/iam.denyAdmin` en el proyecto (paso 1, pendiente 93). Quita la política de denegación entera, también la regla que niega a todos crear llaves de cuentas de servicio (riesgo aceptado, ADR 0029 §5). Con organización, `true`, con el rol dado en la organización |
    | `labels` | `app`, `owner` y `cost_center` en minúsculas |
 
    Un error en los IDs de WIF no se nota en el plan: aparece cuando el primer flujo de GitHub no
@@ -198,7 +200,8 @@ de la persona que aplica.
    - `roles/resourcemanager.tagUser` en el proyecto para el agente de GKE y para
      `<número>@cloudservices.gserviceaccount.com` (pendiente 137);
    - la etiqueta `bnt-proteccion = etapa-0` con sus enlaces y la política
-     `bnt-bootstrap-sec-deny-pipeline` (según las dos banderas; la regla sin etiqueta también
+     `bnt-bootstrap-sec-deny-pipeline` (según las dos banderas; sin organización, ninguna de las
+     dos; la regla sin etiqueta también
      niega a las nueve cuentas pedir tokens o firmar como otra cuenta y cambiar los servicios
      habilitados, pendientes 127 y 154, y la regla 4 niega a todos, también a ti, crear llaves
      de cuentas de servicio, pendiente 155), y el presupuesto `bnt-bootstrap-ops-budget`;
@@ -367,8 +370,9 @@ dos pasos en su cuenta de Google.
     --location=us --project=<ID> --format="value(rotationPeriod,nextRotationTime)"
   ```
 
-- La política de denegación está en el proyecto (sintaxis por verificar en el primer uso,
-  punto 32):
+- Solo con organización y `enable_deny_policy = true`: la política de denegación está en el
+  proyecto (sintaxis por verificar en el primer uso, punto 93). Sin organización no hay política
+  que listar.
 
   ```bash
   gcloud iam policies list \

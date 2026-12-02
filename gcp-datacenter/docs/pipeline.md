@@ -698,7 +698,9 @@ aprueba.
 
 ## 3. Cómo se enciende GCP
 
-1. Una persona crea el proyecto y lo liga a una cuenta de facturación de pago, borra la red
+1. Una persona crea el proyecto y lo liga a una cuenta de facturación (la prueba gratuita
+   alcanza para el despliegue mínimo y no admite aumentos de cuota;
+   [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md)), borra la red
    `default`, revisa las cuotas y aplica `0-bootstrap` con la migración del estado al bucket
    ([runbook 01](runbooks/01-arranque-etapa-0.md); comandos en el
    [README de `gcp-datacenter`](../README.md)).

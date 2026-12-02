@@ -60,7 +60,8 @@ flowchart TB
 ## Cómo se lee
 
 - **Quién crea qué.** Una persona crea el proyecto (consola o `gcloud`), lo liga a una cuenta de
-  facturación de pago y aplica `0-bootstrap` a mano una sola vez
+  facturación (la prueba gratuita alcanza para el despliegue mínimo) y aplica `0-bootstrap` a
+  mano una sola vez
   ([runbook 01](../runbooks/01-arranque-etapa-0.md)). Desde `1-base`, todo lo aplica el pipeline
   con una cuenta por raíz. Ninguna raíz crea ni borra el proyecto.
 - **Raíces y cuentas** (`stages/0-bootstrap/README.md`):
@@ -88,8 +89,9 @@ flowchart TB
   y los roles personalizados, crear llaves de cuentas, borrar el proyecto, cambiar los servicios
   habilitados y pedir tokens o firmas de cualquier cuenta de servicio (`actAs` sigue permitido;
   pendiente 127); y leer valores de secretos (salvo `tf-net`). A todos, también a la persona
-  dueña, les niega crear llaves de cuentas de servicio (pendiente 155). Que las etiquetas y la
-  denegación funcionen sin organización es HYPOTHESIS (ADR 0029 §5).
+  dueña, les niega crear llaves de cuentas de servicio (pendiente 155). La denegación solo existe
+  con organización: sin ella `roles/iam.denyAdmin` no se puede dar (pendiente 93), y el proyecto
+  real va sin etiqueta ni denegación (ADR 0029 §5, enmienda del 2026-12-02).
 - **Cuentas de ejecución.** Las de las cargas (`<prefix>-<env>-<app>-<uso>`: `gke-nodes`,
   `workload`, `mig`, `run` y `sched` donde hay apagado) las crea `1-base` con sus permisos
   (`stages/1-base/runtime_accounts.tf`). `tf-wl-<env>` solo tiene `serviceAccountUser` sobre las

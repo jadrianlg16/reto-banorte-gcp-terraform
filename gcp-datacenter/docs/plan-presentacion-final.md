@@ -80,7 +80,10 @@ destroy). Si falta tiempo de grabación, lo mínimo son las escenas 0, 3 y 4.
 [guía](guia-colaborador-gcp.md) (sección E) termina en rojo en `prod / 2-networks` a propósito,
 así que no sirve para la escena 3. Se graba con el despliegue de la sección F: qa y prod con sus
 valores en `GCP_TFVARS_JSON` y sin `GCP_DISABLED_ENVS`. Si solo se despliega dev, se corta antes
-de prod y se dice en la narración.
+de prod y se dice en la narración. En el [plan de cierre](plan-cierre.md) la primera ejecución ya
+no es la rebanada sino la cadena completa sin cómputo (fase 4): si sale entera en verde, esa es la
+escena 3; si falla, la escena se arma con la primera ejecución que termine completa en verde y la
+lámina de resultados dice cuántos intentos hubo (§7.4).
 
 El despliegue completo puede tardar hasta 90 minutos, así que se graba entero y se edita con
 cortes y cámara rápida. Escenas:
@@ -129,11 +132,12 @@ excluye. No se abre la página de IAM: enseña los miembros `user:` y `group:`.
   Para eso se graba con un perfil de navegador limpio y una cuenta dedicada al proyecto. Una
   segunda persona revisa el video cuadro por cuadro antes de entregarlo y difumina lo que haga
   falta.
-- **Se graba una ejecución ensayada, no la primera.** La primera ejecución del repositorio es la
-  rebanada vertical del [plan de rediseño](plan-rediseno-un-proyecto.md) (R4). Se graba cuando
-  ya pasó al menos una vez. La excepción es la escena 0: `0-bootstrap` solo se aplica una vez,
-  así que se graba la terminal desde la primera ejecución. Si sale mal, se usa el plan y las
-  salidas sin el apply.
+- **Se graban todas las ejecuciones, también la primera.** Grabar no gasta crédito, y una
+  ejecución que salió bien sin grabar no se repite. No se destruye todo para volver a desplegar
+  y tener una toma limpia, ni se presenta un empalme como si fuera una sola corrida
+  ([plan de cierre](plan-cierre.md) §7.4). La escena 0 se graba una sola vez: `0-bootstrap` solo
+  se aplica una vez, así que su plan se ensaya antes sin grabar. Si sale mal, se usa el plan y
+  las salidas sin el apply.
 - **Plan B si el apply falla el día de la grabación:** usar lo grabado en el ensayo y mostrar el
   plan y las pruebas en la terminal. La lámina de resultados dice qué se midió y qué no.
 - Los costos reales tardan en aparecer en Facturación (HYPOTHESIS: hasta un día). La lámina de

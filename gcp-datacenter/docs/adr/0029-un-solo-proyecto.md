@@ -48,6 +48,12 @@ hallazgos) y de su arreglo (rama `r2/seg2`):
 - Conftest rechaza todo IAM de proyecto y de cuentas de servicio en las raíces de entorno (§4).
 - El §9 se rehace con los cuatro riesgos residuales de la re-revisión.
 
+Enmendado el 2026-12-02, al aplicar `0-bootstrap` en el proyecto real, que no tiene organización
+y cuya cuenta de facturación está en prueba gratuita: sin organización no hay política de
+denegación ni etiqueta de protección (§1 y §5), y la facturación de la prueba gratuita alcanza
+para el despliegue mínimo (§1). Limitaciones, cambios por etapa y cobertura de la especificación:
+[`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md).
+
 Tipo: Desviación del diseño anterior por pedido del cliente. En la junta del 23 nov 2026,
 Banorte pidió que todo vaya dentro de un solo proyecto.
 
@@ -89,8 +95,9 @@ donde este ADR diga otra cosa.
 
 ### 1. Proyecto y organización
 
-- El proyecto lo crea una persona (consola o `gcloud`) y lo liga a una cuenta de facturación de
-  pago. Entra a Terraform como `project_id`. Ninguna raíz crea ni borra el proyecto.
+- El proyecto lo crea una persona (consola o `gcloud`) y lo liga a una cuenta de facturación. La
+  prueba gratuita alcanza para el despliegue mínimo, pero no admite aumentos de cuota (enmienda
+  del 2026-12-02). Entra a Terraform como `project_id`. Ninguna raíz crea ni borra el proyecto.
 - `org_id` es opcional (`null` por defecto) y es una variable de `0-bootstrap`. Con organización,
   `0-bootstrap` (`stages/0-bootstrap/org.tf`) activa dos cosas:
   - las políticas de organización aplicadas al proyecto (`modules/org`, con padre
@@ -109,6 +116,9 @@ donde este ADR diga otra cosa.
   `resource_locations`, [`policies/README.md`](../../policies/README.md)) y los pasos manuales
   del runbook 01. Que las políticas de organización y VPC-SC no se puedan usar sin organización
   es HYPOTHESIS: las páginas oficiales no lo dicen explícitamente.
+- Sin organización tampoco hay política de denegación: `roles/iam.denyAdmin` no se puede dar en
+  un proyecto suelto (comprobado el 2026-12-01, punto 93). Lo que eso quita y lo que queda está
+  en la enmienda del §5.
 
 ### 2. Etapas, raíces y estado
 
@@ -384,6 +394,42 @@ La política de denegación ya no puede ir en una carpeta. Va en el proyecto y u
   `iam.serviceAccountAdmin`, `projectIamAdmin` sin condición ni `tagUser`, y en las reglas 2, 3
   y 4 de la denegación, que no usan la etiqueta.
 
+**Enmienda del 2026-12-02: sin organización no hay política de denegación.** En un proyecto sin
+organización, `roles/iam.denyAdmin` no se puede dar y ningún rol personalizado lo sustituye
+(falló el 2026-12-01, punto 93). El proyecto real se aplicó con `enable_deny_policy = false` y
+`enable_protection_tags = false`; la etiqueta solo la usaba la regla 1, así que tampoco se crea.
+Se pierden las cuatro reglas: la protección de lo etiquetado (regla 1); tokens y firmas de
+cualquier cuenta, WIF, roles personalizados, llaves, borrar el proyecto y cambiar servicios
+(regla 2); los valores de secretos (regla 3), y las llaves de cuentas de servicio para todos
+(regla 4).
+
+Lo que queda, por roles:
+
+- ninguna cuenta del pipeline tiene `storage.admin`, `projectIamAdmin` ni `cloudkms.admin` sin
+  condición, y la de `tf-base` deja fuera el llavero del estado (`kms_not_bootstrap` de
+  `stages/0-bootstrap/service_accounts.tf:65`);
+- ninguna tiene `owner`, `editor`, `serviceAccountAdmin`, `roleAdmin`, `securityAdmin`,
+  `serviceUsageAdmin`, `tagUser` ni `tagAdmin` (pruebas de
+  `stages/0-bootstrap/tests/0-bootstrap.tftest.hcl:170-182` y `:544-556`), y el código no le da
+  `iam.denyAdmin` a ninguna;
+- las cuentas que escriben solo se obtienen desde `main`, en `_terraform-root.yml` (§3);
+- Conftest rechaza `google_service_account_key` en los planes (`service_account_key`), pero no ve
+  lo que se haga fuera de Terraform.
+
+Riesgo aceptado: `tf-base` tiene `<prefix>TfServiceAccountManager` sin condición, con
+`iam.serviceAccounts.setIamPolicy` sobre todas las cuentas del proyecto, ahora también las nueve
+del pipeline. Podría darse a sí misma o a otro `serviceAccountTokenCreator` o
+`serviceAccountKeyAdmin` sobre cualquiera de ellas (por ejemplo `tf-wl-prod`) y crear llaves. Con
+`<prefix>TfSecretContainerAdmin` (`secretmanager.secrets.setIamPolicy`) podría darse
+`secretAccessor` sobre un secreto y leer su valor. Lo frenan que esa cuenta solo la obtiene un
+trabajo de `main` en el entorno `common`, que todo cambio pasa por PR con plan revisado
+(ADR 0025) y `drift.yml` para lo que está en el estado; un miembro agregado por fuera del código
+solo queda en los registros de auditoría. Que ningún rol del pipeline traiga
+`serviceusage.services.enable` ni `resourcemanager.projects.delete`, y que esas acciones sigan
+cerradas sin la regla 2, es HYPOTHESIS. Con organización todo lo anterior vuelve con
+`enable_deny_policy = true`, y la política `iam.disableServiceAccountKeyCreation` cerraría las
+llaves (backlog M28).
+
 ### 6. Red
 
 - Cinco VPC en el proyecto: hub, `dev`, `qa`, `prod` y `onprem-sim`. Cada spoke se une al hub por
@@ -513,8 +559,10 @@ Además siguen sin condición, con efecto entre entornos (`workloads_roles`, `ne
 | `tf-net` (hub) | `compute.instanceAdmin.v1`, solo con `onprem_dns_vm = true` | Cambiar o borrar las VM de los entornos (el riesgo 1, desde el hub) | Los mismos registros de auditoría que el riesgo 1 | Apagar `onprem_dns_vm` después de la prueba de DNS (backlog G11) |
 
 `serviceusage.serviceUsageConsumer`, sin condición en las nueve cuentas, solo sirve para usar el
-proyecto como proyecto de cuota: no da acceso a recursos de otro entorno. Ninguna cuenta del
-pipeline puede habilitar ni deshabilitar servicios (regla 2 de la denegación, §5).
+proyecto como proyecto de cuota: no da acceso a recursos de otro entorno. Con la denegación,
+ninguna cuenta del pipeline puede habilitar ni deshabilitar servicios (regla 2, §5); sin
+organización no hay denegación y eso depende solo de que ningún rol lo traiga (HYPOTHESIS,
+enmienda del §5).
 
 También:
 
@@ -523,7 +571,9 @@ También:
   ejecución de cualquier entorno, o darle `serviceAccountTokenCreator` a otro principal. No puede
   hacer que alguien cree una llave de esa cuenta: la regla 4 de la denegación vale para todos.
   Lo detecta el `drift.yml` diario de `1-base`, salvo los miembros agregados por fuera del
-  código. Las concesiones delegadas limitan roles, no destinatarios ni condiciones.
+  código. Las concesiones delegadas limitan roles, no destinatarios ni condiciones. Sin
+  organización no hay denegación: el rol alcanza también a las nueve cuentas del pipeline y sí
+  puede llevar a crear llaves (riesgo aceptado en la enmienda del §5).
 - **Agentes de servicio:** uno por proyecto. El de cada servicio tiene permiso sobre las llaves de
   los tres entornos, y el de Cloud Run lee los repositorios de los tres.
 - **Binary Authorization sin atestadores por entorno:** la lista de permitidos global (§4), y la
@@ -621,7 +671,7 @@ Nombres y tipos fijos: un constructor que necesite otra salida se detiene y lo r
 | 0020 | Cloud Run nunca con `allUsers`, con o sin organización (Conftest `iam_public_principal`) |
 | 0021 | Las pruebas de las raíces nuevas siguen con `override_during = plan` |
 | 0022 | El estado multirregional y la VPN de DR siguen; las llaves de DR existen solo en `dr_environments` |
-| 0023 | Política de denegación en el proyecto con cuatro reglas (§5), la cuarta contra la creación de llaves de cuentas de servicio por cualquier principal; WIF por `attribute.deploy` con `job_workflow_ref` y `event_name`; sin `tagUser` ni `tagAdmin` de proyecto |
+| 0023 | Política de denegación en el proyecto con cuatro reglas (§5), solo con organización (enmienda del 2026-12-02), la cuarta contra la creación de llaves de cuentas de servicio por cualquier principal; WIF por `attribute.deploy` con `job_workflow_ref` y `event_name`; sin `tagUser` ni `tagAdmin` de proyecto |
 | 0024 | Un repositorio por entorno y aplicación, una sola política de Binary Authorization y atestadores por entorno opcionales |
 | 0025 | Los `plan` corren con la cuenta de lectura (§3) |
 | 0026 | Las zonas del VIP restringido siguen en los tres spokes |

@@ -2,8 +2,8 @@
 
 Arranque del proyecto único (ADR 0029 §2). La corre **una sola vez** una persona, a mano; después
 todo lo hace el pipeline con las nueve cuentas que crea esta etapa. El proyecto ya existe: lo
-crea una persona con la consola o `gcloud`, lo liga a una cuenta de facturación de pago y entra
-aquí como `project_id`. Ninguna raíz crea ni borra el proyecto.
+crea una persona con la consola o `gcloud`, lo liga a una cuenta de facturación (la prueba
+gratuita alcanza para el despliegue mínimo) y entra aquí como `project_id`. Ninguna raíz crea ni borra el proyecto.
 
 ## Qué crea
 
@@ -116,17 +116,19 @@ protegido con una etiqueta, porque las condiciones de denegación solo reconocen
   servicio (`iam.googleapis.com/serviceAccountKeys.create`). Sin organización no existe la
   política `iam.disableServiceAccountKeyCreation`, y el pipeline usa WIF. No tiene excepción
   porque ninguna variable identifica a quien administra esta etapa; esa persona puede quitar la
-  regla con `roles/iam.denyAdmin`.
+  regla con `roles/iam.denyAdmin`, que se da en la organización.
 - Las reglas 1 y 2 se niegan a las nueve cuentas. Nada niega los objetos del estado, el proyecto
   de cuota ni `projects.setIamPolicy` (la concesión delegada lo necesita).
 
 Límites: `iam.serviceAccounts.createTagBinding`/`deleteTagBinding` y
 `cloudkms.keyRings.deleteTagBinding` no se pueden negar. Por eso `tf-base` usa
 `TfServiceAccountManager` en lugar de `iam.serviceAccountAdmin` y no tiene `tagUser`.
-Si las etiquetas no funcionan en el proyecto (HYPOTHESIS sin organización),
-`enable_protection_tags = false` quita la regla 1 (quedan las reglas 2, 3 y 4) y la protección
-de lo etiquetado queda en los roles condicionados. `enable_deny_policy = false` quita la política (quien aplica necesita
-`roles/iam.denyAdmin`).
+`enable_protection_tags = false` quita la etiqueta y la regla 1 (quedan las reglas 2, 3 y 4) y la
+protección de lo etiquetado queda en los roles condicionados. `enable_deny_policy = false` quita
+la política entera. Quien aplica la política necesita `roles/iam.denyAdmin`, que solo se da en la
+organización: en un proyecto sin organización van las dos en `false` (falló el 2026-12-01,
+punto 93 de [`pendientes-apply.md`](../../docs/pendientes-apply.md); riesgo aceptado en el
+ADR 0029 §5).
 
 ## Workload Identity Federation
 
@@ -165,8 +167,8 @@ destruyen, el mismo ID no se puede reusar hasta que venzan.
 ## Cómo se ejecuta
 
 Requisitos de quien la corre (con `gcloud auth application-default login`): `roles/owner` en el
-proyecto, `roles/iam.denyAdmin` (la política de denegación; `owner` no lo incluye) y
-`roles/billing.costsManager` en la cuenta de facturación (presupuesto). Con `org_id`, además
+proyecto, `roles/iam.denyAdmin` en la organización (solo con `enable_deny_policy = true`; `owner`
+no lo incluye) y `roles/billing.costsManager` en la cuenta de facturación (presupuesto). Con `org_id`, además
 `roles/orgpolicy.policyAdmin` en la organización (esta etapa crea las políticas de organización
 del proyecto); con `access_policy_id`, `roles/accesscontextmanager.policyAdmin` en la
 organización (o `policyEditor` sobre la política) para crear el perímetro. Las políticas de
@@ -289,14 +291,14 @@ cuentas de cargas lo tienen); y que se rechazan entradas inválidas.
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas comunes (§4.3). Deben traer app, owner y cost\_center; la raíz agrega env = bootstrap y managed\_by = terraform. | `map(string)` | n/a | yes |
 | <a name="input_prefix"></a> [prefix](#input\_prefix) | Prefijo de la empresa en todos los nombres (§4.2), por ejemplo bnt. | `string` | n/a | yes |
 | <a name="input_primary_region"></a> [primary\_region](#input\_primary\_region) | Región primaria (ADR 0002). Con dr\_region, las dos regiones de un bucket de estado de doble región (state\_bucket\_dual\_regions). | `string` | n/a | yes |
-| <a name="input_project_id"></a> [project\_id](#input\_project\_id) | ID del proyecto único (ADR 0029 §1). Lo crea una persona con la consola o gcloud y lo liga a una cuenta de facturación de pago; ninguna raíz lo crea ni lo borra. | `string` | n/a | yes |
+| <a name="input_project_id"></a> [project\_id](#input\_project\_id) | ID del proyecto único (ADR 0029 §1). Lo crea una persona con la consola o gcloud y lo liga a una cuenta de facturación (de pago o en prueba gratuita, que no admite aumentos de cuota); ninguna raíz lo crea ni lo borra. | `string` | n/a | yes |
 | <a name="input_access_policy_id"></a> [access\_policy\_id](#input\_access\_policy\_id) | ID numérico de la política de Access Context Manager de la organización, si existe. Con él, esta etapa crea el perímetro de VPC-SC en dry-run alrededor de todo el proyecto (org.tf); quien la aplica necesita roles/accesscontextmanager.policyAdmin en la organización (o policyEditor sobre la política). null (por defecto): sin perímetro. Exige org\_id. | `string` | `null` | no |
 | <a name="input_additional_allowed_locations"></a> [additional\_allowed\_locations](#input\_additional\_allowed\_locations) | Solo con org\_id: ubicaciones extra permitidas por gcp.resourceLocations además de primary\_region y dr\_region. Por defecto us: la multirregión del estado, de los llaveros y de los repositorios. | `list(string)` | <pre>[<br/>  "us"<br/>]</pre> | no |
 | <a name="input_additional_apis"></a> [additional\_apis](#input\_additional\_apis) | APIs extra que se habilitan en el proyecto además de las fijas (por ejemplo bigquery.googleapis.com). Se habilitan una sola vez y no se apagan al destruir. | `set(string)` | `[]` | no |
 | <a name="input_budget_alert_thresholds"></a> [budget\_alert\_thresholds](#input\_budget\_alert\_thresholds) | Umbrales de alerta del presupuesto sobre el gasto real, como fracción del monto (0.5 = 50 %). Además se alerta al 100 % del gasto pronosticado. | `list(number)` | <pre>[<br/>  0.5,<br/>  0.75,<br/>  0.9,<br/>  1<br/>]</pre> | no |
 | <a name="input_directory_customer_id"></a> [directory\_customer\_id](#input\_directory\_customer\_id) | Solo con org\_id: ID de cliente de Cloud Identity (Cxxxxxxxx), único dominio admitido en las políticas de IAM (iam.allowedPolicyMemberDomains). null: esa política no se crea. | `string` | `null` | no |
-| <a name="input_enable_deny_policy"></a> [enable\_deny\_policy](#input\_enable\_deny\_policy) | Si es true (por defecto), crea la política de denegación del proyecto (ADR 0029 §5). Reglas: 1) las nueve cuentas del pipeline no tocan lo etiquetado etapa-0 (solo con enable\_protection\_tags); 2) esas cuentas no cambian WIF, roles personalizados ni los servicios habilitados, no crean llaves, no piden tokens ni firmas de cuentas de servicio y no borran el proyecto; 3) no leen valores de secretos, salvo la del hub de red; 4) nadie (principalSet://goog/public:all) crea llaves de cuentas de servicio. Quien aplica necesita roles/iam.denyAdmin. | `bool` | `true` | no |
-| <a name="input_enable_protection_tags"></a> [enable\_protection\_tags](#input\_enable\_protection\_tags) | Si es true (por defecto), crea la etiqueta <prefix>-proteccion = etapa-0 y la liga al bucket y al llavero del estado y a las nueve cuentas del pipeline (ADR 0029 §5). false solo si un apply demuestra que las etiquetas no funcionan en el proyecto; la protección queda entonces en los roles condicionados. | `bool` | `true` | no |
+| <a name="input_enable_deny_policy"></a> [enable\_deny\_policy](#input\_enable\_deny\_policy) | Si es true (por defecto), crea la política de denegación del proyecto (ADR 0029 §5). Reglas: 1) las nueve cuentas del pipeline no tocan lo etiquetado etapa-0 (solo con enable\_protection\_tags); 2) esas cuentas no cambian WIF, roles personalizados ni los servicios habilitados, no crean llaves, no piden tokens ni firmas de cuentas de servicio y no borran el proyecto; 3) no leen valores de secretos, salvo la del hub de red; 4) nadie (principalSet://goog/public:all) crea llaves de cuentas de servicio. Quien aplica necesita roles/iam.denyAdmin, que exige organización: sin ella, false (punto 93 de pendientes-apply). | `bool` | `true` | no |
+| <a name="input_enable_protection_tags"></a> [enable\_protection\_tags](#input\_enable\_protection\_tags) | Si es true (por defecto), crea la etiqueta <prefix>-proteccion = etapa-0 y la liga al bucket y al llavero del estado y a las nueve cuentas del pipeline (ADR 0029 §5). false sin organización (sin política de denegación la etiqueta no protege nada, punto 93) o si un apply demuestra que las etiquetas no funcionan en el proyecto; la protección queda entonces en los roles condicionados. | `bool` | `true` | no |
 | <a name="input_location_short_codes"></a> [location\_short\_codes](#input\_location\_short\_codes) | Mapa ubicación → código corto que se agrega a los nombres de recursos con ubicación (§4.2). Debe incluir la ubicación de KMS del estado (lower(state\_bucket\_location): us, eu o asia). | `map(string)` | <pre>{<br/>  "asia": "asia",<br/>  "eu": "eu",<br/>  "northamerica-south1": "nas1",<br/>  "us": "us",<br/>  "us-central1": "usc1",<br/>  "us-east4": "use4"<br/>}</pre> | no |
 | <a name="input_name_suffix"></a> [name\_suffix](#input\_name\_suffix) | Sufijo opcional del nombre del bucket de estado para que sea único a nivel mundial (los nombres de bucket son globales). Vacío: sin sufijo. | `string` | `""` | no |
 | <a name="input_onprem_dns_vm"></a> [onprem\_dns\_vm](#input\_onprem\_dns\_vm) | Si es true, la cuenta del hub (<prefix>-tf-net) recibe roles/compute.instanceAdmin.v1 y 1-base crea la cuenta de la VM DNS de onprem-sim (<prefix>-common-net-dns) con serviceAccountUser para el hub. Va en true solo junto con simulate\_onprem = true y onprem\_dns\_vm = true en 2-networks. Por defecto false: el hub no administra VM. | `bool` | `false` | no |

@@ -30,7 +30,7 @@ state_bucket_location = "US"
 # Presupuesto mensual del proyecto, en la moneda de la cuenta de facturación.
 budget_amount = 300
 
-# Protección del estado (ADR 0029 §5). Apagar solo si un apply demuestra que no funciona.
+# Protección del estado (ADR 0029 §5). Sin organización, las dos en false (punto 93).
 enable_protection_tags = true
 enable_deny_policy     = true
 
