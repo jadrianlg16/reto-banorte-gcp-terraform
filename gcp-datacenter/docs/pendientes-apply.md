@@ -156,6 +156,8 @@ Verificado el 2026-12-01 con `gcloud compute project-info describe` y `gcloud co
 
 Verificado el 2026-12-01 con `gcloud compute networks list`, `firewall-rules list`, `routes list` y `project-info describe` después del runbook 01, paso 3: la red `default` apareció al habilitar Compute Engine (se cierra el HYPOTHESIS del paso) con cuatro reglas (`default-allow-icmp`, `-ssh` y `-rdp` desde `0.0.0.0/0`, e `-internal`); borradas las reglas y la red, quedan 0 redes, 0 reglas y 0 rutas, y `NETWORKS` en uso 0 de 5. Con la cuenta de facturación en prueba gratuita no se pueden pedir aumentos de cuota, así que las cinco VPC del diseño (hub, `onprem-sim` y tres spokes) usan el límite entero.
 
+Verificado el 2026-12-01 con `gcloud compute project-info describe --flatten=quotas`: `ROUTERS` 10, `VPN_TUNNELS` 10, `VPN_GATEWAYS` 5, `EXTERNAL_VPN_GATEWAYS` 5, `NETWORK_FIREWALL_POLICIES` 10, `SUBNETWORKS` 100, `TARGET_HTTP_PROXIES` 10, `SECURITY_POLICY_RULES` 100 y **`SECURITY_POLICY_CEVAL_RULES` 20**. Cada política de Cloud Armor lleva 10 reglas con expresión (9 OWASP de `modules/cloud-armor/variables.tf:57-65` más `cve-canary`, `main.tf:44-52`), así que en prueba gratuita caben dos entornos con balanceador, no tres (`docs/plan-cierre.md`, sección 1.1). Sin leer todavía: instancias de Cloud SQL y peerings por red.
+
 **10. Tiempo del despliegue 0 → 3.**
 Qué: duración total frente al objetivo de 90 minutos.
 Dónde: `apply.yml` (`1-base`, el hub y, por entorno, el spoke y `3-workloads`) más la etapa 0
