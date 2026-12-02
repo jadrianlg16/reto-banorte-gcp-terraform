@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "ID del proyecto único (ADR 0029 §1). Lo crea una persona con la consola o gcloud y lo liga a una cuenta de facturación de pago; ninguna raíz lo crea ni lo borra."
+  description = "ID del proyecto único (ADR 0029 §1). Lo crea una persona con la consola o gcloud y lo liga a una cuenta de facturación (de pago o en prueba gratuita, que no admite aumentos de cuota); ninguna raíz lo crea ni lo borra."
   type        = string
   nullable    = false
 
@@ -285,7 +285,7 @@ variable "budget_alert_thresholds" {
 }
 
 variable "enable_protection_tags" {
-  description = "Si es true (por defecto), crea la etiqueta <prefix>-proteccion = etapa-0 y la liga al bucket y al llavero del estado y a las nueve cuentas del pipeline (ADR 0029 §5). false solo si un apply demuestra que las etiquetas no funcionan en el proyecto; la protección queda entonces en los roles condicionados."
+  description = "Si es true (por defecto), crea la etiqueta <prefix>-proteccion = etapa-0 y la liga al bucket y al llavero del estado y a las nueve cuentas del pipeline (ADR 0029 §5). false sin organización (sin política de denegación la etiqueta no protege nada, punto 93) o si un apply demuestra que las etiquetas no funcionan en el proyecto; la protección queda entonces en los roles condicionados."
   type        = bool
   default     = true
   nullable    = false

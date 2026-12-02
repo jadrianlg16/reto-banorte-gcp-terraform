@@ -111,7 +111,7 @@ que cambió en el código tiene su commit.
 |---|---|---|
 | `groups = {}` | Llave `stages/1-base` de `GCP_TFVARS_JSON` | Sin organización no hay grupos de Cloud Identity, y `user:` está prohibido (Conftest, regla 7). Nadie recibe lectura por Terraform: el dueño la tiene como `owner` |
 | `dr_environments = []` (por defecto `["prod"]`, `stages/1-base/variables.tf:249-253`) | Llave `stages/1-base` | Sin DR no se crean las 7 llaves de la región de DR y de la multirregión de prod, que no se pueden borrar (`estimacion-de-costos.md:608-611`) |
-| Correos de `security_alert_email` y `essential_contacts` | Llave `stages/1-base` | Salen en los registros públicos (§1.4): una cuenta del equipo, no correos personales (decisión D8) |
+| Correos de `security_alert_email` y `essential_contacts` | Llave `stages/1-base` | Salen en los registros públicos (§1.4). `plan-cierre.md` recomendaba una cuenta del equipo (D8); el dueño decidió el 2026-12-01 usar su correo personal y aceptó que se vea en los registros mientras el repositorio sea público |
 
 ### 2.3 `2-networks` (hub y spokes)
 
