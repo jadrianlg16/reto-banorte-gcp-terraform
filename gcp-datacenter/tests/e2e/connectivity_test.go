@@ -90,20 +90,29 @@ func appSourceIP(t *testing.T, ctx context.Context, spoke *stageRun) (string, er
 // o no se pudo leer: un error nunca debe confundirse con "deshabilitado". Terraform no guarda en
 // el estado las salidas con valor null, así que `terraform output <clave>` falla para ellas
 // (lb_ip_address de dev sin balanceador, 2026-12-02): una salida ausente cuenta como null solo
-// si la raíz la declara (declaresOutput).
+// si la raíz la declara (declaresOutput) y tiene otras salidas: un estado vacío (raíz sin aplicar
+// o destruida) da `{}` y es un error, no "deshabilitado".
 func optionalOutput(t *testing.T, ctx context.Context, opts *terraform.Options, key string) (string, bool, error) {
 	all, err := terraform.OutputAllContextE(t, ctx, opts)
 	if err != nil {
 		return "", false, fmt.Errorf("salidas de %s: %w", opts.TerraformDir, err)
 	}
+	return optionalFromOutputs(all, key, opts.TerraformDir)
+}
+
+// optionalFromOutputs es la decisión de optionalOutput sobre las salidas ya leídas de dir.
+func optionalFromOutputs(all map[string]any, key, dir string) (string, bool, error) {
 	v, present := all[key]
 	if !present {
-		declared, err := declaresOutput(opts.TerraformDir, key)
+		if len(all) == 0 {
+			return "", false, fmt.Errorf("salida %s: %s no tiene ninguna salida (¿estado vacío?)", key, dir)
+		}
+		declared, err := declaresOutput(dir, key)
 		switch {
 		case err != nil:
 			return "", false, fmt.Errorf("salida %s: %w", key, err)
 		case !declared:
-			return "", false, fmt.Errorf("salida %s: %s no la declara", key, opts.TerraformDir)
+			return "", false, fmt.Errorf("salida %s: %s no la declara", key, dir)
 		}
 		return "", false, nil
 	}
@@ -348,11 +357,11 @@ func summarizeConnectivity(result map[string]any) connectivitySummary {
 // evaluateConnectivity compara el resultado de `connectivity-tests describe` con lo esperado.
 // Exige un resultado definido: UNDETERMINED, AMBIGUOUS o vacío fallan siempre, igual que
 // cualquier paso abort en una traza (el análisis no terminó y no prueba nada). Única excepción,
-// solo con expectRouted: el análisis que se detiene con UNKNOWN_IP después del túnel VPN
-// (unknownIPAfterVPN).
+// solo con expectRouted y resultado UNDETERMINED: el análisis que se detiene con UNKNOWN_IP de la
+// IP de destino después del túnel VPN (unknownIPAfterVPN).
 func evaluateConnectivity(expect string, result map[string]any) error {
 	s := summarizeConnectivity(result)
-	routedToUnknownIP := expect == expectRouted && unknownIPAfterVPN(result)
+	routedToUnknownIP := expect == expectRouted && s.result == "UNDETERMINED" && unknownIPAfterVPN(result)
 	if len(s.aborts) > 0 && !routedToUnknownIP {
 		return fmt.Errorf("análisis abortado (%s): el resultado %q no prueba nada", strings.Join(s.aborts, ", "), s.result)
 	}
@@ -383,13 +392,18 @@ func evaluateConnectivity(expect string, result map[string]any) error {
 	return nil
 }
 
-// unknownIPAfterVPN dice si todos los pasos abort del resultado son UNKNOWN_IP y vienen después
-// de que su traza llegó a un túnel VPN (hay al menos uno). Es lo que da dev → on-premises sin
-// ningún equipo en esa IP de onprem-sim (sin la VM DNS opcional): la ruta por la HA VPN quedó
-// probada y el análisis solo no encuentra el destino. Visto el 2026-12-02 en la ejecución
-// 46933340320 de apply.yml (pendientes-apply.md, punto 50). Un abort de otra causa, uno antes
-// del túnel o un paso VIEWER_PERMISSION_MISSING dan false.
+// unknownIPAfterVPN dice si todos los pasos abort del resultado son UNKNOWN_IP de la IP de
+// destino de la prueba (destination.ipAddress) y vienen después de que su traza llegó a un túnel
+// VPN (hay al menos uno). Es lo que da dev → on-premises sin ningún equipo en esa IP de
+// onprem-sim (sin la VM DNS opcional): la ruta por la HA VPN quedó probada y el análisis solo no
+// encuentra el destino. Visto el 2026-12-02 en la ejecución 46933340320 de apply.yml
+// (pendientes-apply.md, punto 50). Un abort de otra causa o de otra IP, uno antes del túnel o un
+// paso VIEWER_PERMISSION_MISSING dan false.
 func unknownIPAfterVPN(result map[string]any) bool {
+	dst := helpers.PathString(result, "destination.ipAddress")
+	if dst == "" {
+		return false
+	}
 	found := false
 	for _, trace := range helpers.PathList(result, "reachabilityDetails.traces") {
 		viaVPN := false
@@ -403,7 +417,8 @@ func unknownIPAfterVPN(result map[string]any) bool {
 				return false
 			}
 			if _, isAbort := helpers.Path(step, "abort"); isAbort || state == "ABORT" {
-				if !viaVPN || helpers.PathString(step, "abort.cause") != "UNKNOWN_IP" {
+				if !viaVPN || helpers.PathString(step, "abort.cause") != "UNKNOWN_IP" ||
+					helpers.PathString(step, "abort.ipAddress") != dst {
 					return false
 				}
 				found = true

@@ -576,6 +576,8 @@ infraestructura:
    `ARRIVE_AT_VPN_TUNNEL`, porque no hay VM en `192.168.0.10`. Es el caso anticipado arriba.
 Corregido en `tests/e2e/connectivity_test.go` (`optionalOutput` con `declaresOutput`,
 `networkURI` y `unknownIPAfterVPN`), con fixtures nuevos en `tests/e2e/testdata/connectivity/`.
+La excepción vale solo con resultado `UNDETERMINED` y con `UNKNOWN_IP` de la IP de destino de
+la prueba. Un estado sin salidas sigue siendo un error (revisión independiente del PR #11).
 Verificado el 2026-12-02 con `TEST_SMOKE=true TEST_E2E_STATE_BUCKET=<bucket> go test -run
 '^TestDevSmoke$' ./e2e/`, desde la máquina del dueño (con su cuenta, no con `tf-read`): `PASS`
 en 45 s.
@@ -850,7 +852,7 @@ repetir el apply.
 Qué: que `gcloud sql instances describe` de una instancia detenida dé
 `settings.activationPolicy = NEVER` y `state = RUNNABLE`, como dice la referencia de la API, y
 que `TestDevSmoke` falle con el mensaje de `sqlStoppedError` y no por otra causa.
-Dónde: `tests/e2e/connectivity_test.go:148` (`sqlStoppedError`); sin marcador.
+Dónde: `tests/e2e/connectivity_test.go:157` (`sqlStoppedError`); sin marcador.
 Si falla: ajustar la detección al campo que devuelva la API y su prueba
 `tests/e2e/sql_stopped_test.go`.
 

@@ -134,6 +134,12 @@ func TestEvaluateConnectivity(t *testing.T) {
 		{"routed_unknown_ip", expectNotReachable, false},
 		{"unknown_ip_before_vpn", expectRouted, false},
 		{"unknown_ip_before_vpn", expectNotReachable, false},
+		// Casos límite de la revisión de seguridad del PR #11: la excepción no se extiende.
+		{"routed_unknown_ip_other_ip", expectRouted, false},       // UNKNOWN_IP de otra IP
+		{"routed_unknown_ip_no_result", expectRouted, false},      // resultado sin definir
+		{"routed_unknown_ip_internal_error", expectRouted, false}, // otra causa de abort
+		{"routed_unknown_ip_viewer_missing", expectRouted, false}, // análisis parcial
+		{"routed_unknown_ip_mixed", expectRouted, false},          // una traza no pasa por la VPN
 	}
 	for _, c := range cases {
 		t.Run(c.fixture+"/"+c.expect, func(t *testing.T) {
@@ -203,6 +209,29 @@ func TestDeclaresOutput(t *testing.T) {
 	}
 	if _, err := declaresOutput(t.TempDir(), "lb_ip_address"); err == nil {
 		t.Error("un directorio sin .tf debía fallar")
+	}
+
+	// optionalFromOutputs: ausente es null solo si la raíz la declara y el estado no está vacío.
+	cases := []struct {
+		name    string
+		all     map[string]any
+		key     string
+		want    string
+		present bool
+		ok      bool
+	}{
+		{"con valor", map[string]any{"lb_ip_address": "203.0.113.5", "otra": 1}, "lb_ip_address", "203.0.113.5", true, true},
+		{"null explícito", map[string]any{"lb_ip_address": nil, "otra": 1}, "lb_ip_address", "", false, true},
+		{"ausente y declarada", map[string]any{"otra": 1}, "lb_ip_address", "", false, true},
+		{"ausente y sin declarar", map[string]any{"otra": 1}, "lb_ip", "", false, false},
+		{"estado vacío", map[string]any{}, "lb_ip_address", "", false, false},
+		{"no es texto", map[string]any{"lb_ip_address": 5.0}, "lb_ip_address", "", false, false},
+	}
+	for _, c := range cases {
+		got, present, err := optionalFromOutputs(c.all, c.key, dir)
+		if got != c.want || present != c.present || (err == nil) != c.ok {
+			t.Errorf("%s: optionalFromOutputs = %q, %v, %v; se esperaba %q, %v (ok %v)", c.name, got, present, err, c.want, c.present, c.ok)
+		}
 	}
 	// Las raíces reales declaran las salidas opcionales que lee la prueba de humo.
 	root := helpers.RepoRoot(t)

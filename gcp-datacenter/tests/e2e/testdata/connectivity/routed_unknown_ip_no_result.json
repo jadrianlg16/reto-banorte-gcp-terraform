@@ -1,0 +1,75 @@
+{
+  "name": "projects/example-project/locations/global/connectivityTests/e2e-x-dev-onprem",
+  "protocol": "TCP",
+  "destination": {
+    "ipAddress": "192.168.0.10",
+    "network": "projects/example-project/global/networks/bnt-common-net-onprem-sim",
+    "port": 22,
+    "projectId": "example-project"
+  },
+  "reachabilityDetails": {
+    "result": "RESULT_UNSPECIFIED",
+    "verifyTime": "2026-12-02T17:50:00Z",
+    "traces": [
+      {
+        "steps": [
+          {
+            "state": "START_FROM_PRIVATE_NETWORK",
+            "projectId": "example-project",
+            "network": {
+              "displayName": "bnt-dev-net-spoke"
+            }
+          },
+          {
+            "state": "APPLY_EGRESS_FIREWALL_RULE",
+            "projectId": "example-project",
+            "firewall": {
+              "action": "ALLOW",
+              "direction": "EGRESS",
+              "displayName": "default-allow-egress"
+            }
+          },
+          {
+            "state": "APPLY_ROUTE",
+            "projectId": "example-project",
+            "route": {
+              "destIpRange": "192.168.0.0/24",
+              "displayName": "imported-route-bnt-common-net-hub-1",
+              "nextHopType": "NEXT_HOP_PEERING"
+            }
+          },
+          {
+            "state": "ARRIVE_AT_VPN_TUNNEL",
+            "projectId": "example-project",
+            "vpnTunnel": {
+              "displayName": "bnt-common-net-vpn-onprem-usc1-if0"
+            }
+          },
+          {
+            "state": "ARRIVE_AT_VPN_GATEWAY",
+            "projectId": "example-project",
+            "vpnGateway": {
+              "displayName": "bnt-common-net-vpn-onprem-sim-usc1"
+            }
+          },
+          {
+            "state": "APPLY_ROUTE",
+            "projectId": "example-project",
+            "route": {
+              "destIpRange": "192.168.0.0/24",
+              "nextHopType": "NEXT_HOP_NETWORK"
+            }
+          },
+          {
+            "state": "ABORT",
+            "abort": {
+              "cause": "UNKNOWN_IP",
+              "ipAddress": "192.168.0.10",
+              "resourceUri": "projects/example-project/global/networks/bnt-common-net-onprem-sim"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
