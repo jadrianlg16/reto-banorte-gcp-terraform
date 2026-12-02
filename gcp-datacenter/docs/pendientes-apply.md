@@ -344,6 +344,19 @@ coincidir con `stages/1-base/iam.tf` y la de ejecución con
 `stages/1-base/runtime_accounts.tf`); `stages/1-base/main.tf:56`.
 Si falla: sin indicación en el código. Propuesta: la configuración de auditoría pasa a
 `0-bootstrap` (la aplica la persona).
+Verificado el 2026-12-02 con `apply.yml` (46929070967, trabajo `1-base / apply`): `tf-base` creó
+con la concesión condicionada la configuración de `allServices` y la de acceso a datos de
+`cloudkms`, `iam`, `secretmanager` y `storage`. Que `tf-base` no pueda asignar otros roles
+sigue sin probarse.
+Falló el 2026-12-02 en la misma ejecución la de `sqladmin.googleapis.com`: `Error 400: Service
+sqladmin.googleapis.com does not exist or does not support service level configuration of
+Google Cloud audit logging`. La documentación de Cloud SQL
+(https://docs.cloud.google.com/sql/docs/mysql/audit-logging) da como nombre del servicio
+`cloudsql.googleapis.com`. Corregido en `stages/1-base/main.tf` (`data_access_services`).
+En la misma ejecución dos `google_service_account.runtime` fallaron con `Error 429: A quota has
+been reached ...: Service accounts created per minute per project` (`retryDelay` 60 s); las
+demás cuentas se crearon tras reintentos de unos 2 minutos. Las que faltan se crean al volver a
+correr el flujo, porque el estado guarda lo ya creado; no se cambió el código.
 
 **29. Permisos heredados de la cuenta de la etapa de proyectos (HYPOTHESIS).** Obsoleto por el ADR 0029 (un solo proyecto).
 No hay jerarquía ni proyecto de red aparte de donde heredar: las cuentas de spoke tienen
@@ -1170,6 +1183,10 @@ huella; una fuente de datos que dependa de la identidad la cambiaría en cada ej
 Dónde: `.github/workflows/_terraform-root.yml:36`; punto 48.
 Si falla: sin indicación en el código; buscar en `plan.json` el atributo que cambia y quitar o
 fijar la fuente de datos (propuesta).
+Verificado el 2026-12-02 con `apply.yml` (46929070967) en `1-base`: el plan de `tf-read` (contra un
+estado vacío local, porque la raíz no tenía estado) y el del apply con `tf-base` dieron la
+misma huella (`Huella igual a la revisada: 5474bef3...`, `Plan: 203 to add`). Falta en las
+demás raíces.
 
 **118. Cloud Asset lista el proyecto mismo.**
 Qué: que `gcloud asset search-all-resources --scope=projects/<ID>` traiga el propio proyecto (si
@@ -1629,6 +1646,10 @@ Si falla: comparar el valor real de esas afirmaciones con `wif_deploy_workflow` 
 `wif_deploy_events` de `wif.tf`, corregirlos y que la persona vuelva a aplicar la etapa 0
 (propuesta). No volver al prefijo `.github/workflows/`: deja pasar cualquier
 flujo del repositorio.
+Verificado el 2026-12-02 con `apply.yml` lanzado con `workflow_dispatch` (46929070967): el trabajo
+`1-base / apply` (entorno `common`) se autenticó con la cuenta de `1-base` (paso "Autenticar
+con Workload Identity Federation (cuenta de la raíz)" en verde). Faltan `push`,
+`destroy.yml` y los casos que deben dar `'none'`.
 
 **157. Rol del apagado condicionado al entorno.**
 Qué: que los tres trabajos del apagado (`instances.patch`, `nodePools.setAutoscaling` y

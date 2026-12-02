@@ -460,7 +460,9 @@ llaves (backlog M28).
   agregado de organización).
 - **Configuración de auditoría (única por proyecto):**
   - `ADMIN_READ` para `allServices`;
-  - `DATA_READ` y `DATA_WRITE` para `cloudkms`, `secretmanager`, `iam`, `sqladmin` y `storage`.
+  - `DATA_READ` y `DATA_WRITE` para `cloudkms`, `secretmanager`, `iam`, `cloudsql` y `storage`.
+    Enmienda del 2026-12-02: decía `sqladmin`, que Google rechaza como servicio de auditoría
+    (`pendientes-apply.md`, punto 28).
   - Ya no se pueden limitar los registros de acceso a datos a prod: valen para los tres
     entornos. El costo se recalcula en `estimacion-de-costos.md`.
 - **SCC:** se activa a mano en el proyecto (Standard o Premium). Según la documentación, la
