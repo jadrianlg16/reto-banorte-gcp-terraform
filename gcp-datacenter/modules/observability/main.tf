@@ -392,12 +392,12 @@ resource "google_monitoring_dashboard" "baseline" {
       columns = 48
       tiles = concat([
         {
-          xPos = 0, yPos = 0, width = 24, height = 16
+          width = 24, height = 16
           widget = {
             title = "Solicitudes del balanceador por clase de respuesta"
             xyChart = {
               dataSets = [{
-                plotType = "STACKED_BAR"
+                plotType = "STACKED_BAR", targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = local.lb_requests_filter
@@ -414,12 +414,12 @@ resource "google_monitoring_dashboard" "baseline" {
           }
         },
         {
-          xPos = 24, yPos = 0, width = 24, height = 16
+          xPos = 24, width = 24, height = 16
           widget = {
             title = "Latencia total del balanceador (p95)"
             xyChart = {
               dataSets = [{
-                plotType = "LINE"
+                plotType = "LINE", targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = local.lb_latency_filter
@@ -436,12 +436,12 @@ resource "google_monitoring_dashboard" "baseline" {
           }
         },
         {
-          xPos = 0, yPos = 16, width = 24, height = 16
+          yPos = 16, width = 24, height = 16
           widget = {
             title = "CPU de VM"
             xyChart = {
               dataSets = [{
-                plotType = "LINE"
+                plotType = "LINE", targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = local.vm_cpu_filter
@@ -461,7 +461,7 @@ resource "google_monitoring_dashboard" "baseline" {
             title = "CPU asignable de nodos de GKE"
             xyChart = {
               dataSets = [{
-                plotType = "LINE"
+                plotType = "LINE", targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = local.gke_cpu_filter
@@ -476,12 +476,12 @@ resource "google_monitoring_dashboard" "baseline" {
           }
         },
         {
-          xPos = 0, yPos = 32, width = 24, height = 16
+          yPos = 32, width = 24, height = 16
           widget = {
             title = "Retraso de réplica de Cloud SQL (s)"
             xyChart = {
               dataSets = [{
-                plotType = "LINE"
+                plotType = "LINE", targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = local.sql_lag_filter
@@ -503,7 +503,7 @@ resource "google_monitoring_dashboard" "baseline" {
             title = "Verificaciones de disponibilidad fallidas"
             xyChart = {
               dataSets = [{
-                plotType = "LINE"
+                plotType = "LINE", targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = local.uptime_dashboard_filter

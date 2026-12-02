@@ -515,6 +515,16 @@ haría fallar el apply (nunca aplicar algo no revisado). Que el plan de `tf-read
 con la cuenta de la raíz coincidan es el punto 117.
 Dónde: [`pipeline.md`](pipeline.md) §1.2.
 Si falla: excluir de la huella el atributo inestable, con revisión de seguridad (propuesta).
+Falló el 2026-12-02 en la segunda pasada de `apply.yml` (46941537473): sin cambios en medio,
+`dev / 3-workloads` planeó `Plan: 0 to add, 1 to change` en
+`module.observability.google_monitoring_dashboard.baseline`. La API devuelve el tablero con
+`targetAxis = "Y1"` en cada `dataSets` y sin `xPos`/`yPos` en 0, así que cada plan (y cada
+corrida de `drift.yml`) vería un cambio. El hub planeó solo un cambio de salidas
+(`dns_inbound_forwarder_ips` con sus dos IP), de una sola vez. Corregido en
+`modules/observability/main.tf`: el JSON ya va en la forma de la API. Verificado el 2026-12-02
+con `terraform plan -lock=false` de `stages/3-workloads/envs/dev` contra el estado real (cuenta
+del dueño): `No changes. Your infrastructure matches the configuration.` El proveedor ya ignora
+`etag` y `name` del tablero al comparar.
 
 **49. Recursos no administrados: formatos de Cloud Asset y lista de permitidos.**
 Qué: el formato de `name` que devuelve Cloud Asset para cada tipo y que
