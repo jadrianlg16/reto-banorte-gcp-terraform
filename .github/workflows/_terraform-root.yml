@@ -173,6 +173,9 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_AUDIT_SERVICE_ACCOUNT }}
 
+      # gcloud para comprobar si la raíz ya tiene estado en el bucket (paso terraform init).
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
       # common + la llave de la raíz; falla si GCP_TFVARS_JSON no trae project_id (ADR 0029 §1) o
       # si un valor resuelto es de los ejemplos (marcadores en scripts/root-tfvars.py).
       - name: Variables de la raíz
@@ -180,12 +183,38 @@ jobs:
           TFVARS_JSON: ${{ vars.GCP_TFVARS_JSON }}
         run: python3 scripts/root-tfvars.py "${ROOT}"
 
+      # Raíz sin estado todavía (primer despliegue): al no encontrar <prefijo>/default.tfstate,
+      # el backend gcs crea un estado vacío con candado durante `terraform init`, aunque el plan
+      # lleve -lock=false, y la cuenta de lectura no puede escribir en el bucket. Falló así el
+      # 2026-12-02 en la primera ejecución de apply.yml (403 sobre 1-base/default.tflock). En
+      # ese caso el plan se hace contra un backend local vacío, que es lo mismo que leería del
+      # bucket; el trabajo apply, con la cuenta de la raíz, crea el estado en el bucket, vuelve
+      # a planear con el candado y compara la huella (que no incluye el estado anterior).
       - name: terraform init
+        id: init
         env:
           STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
         run: |
           cd "${ROOT}"
-          terraform init -input=false -no-color -backend-config="bucket=${STATE_BUCKET}"
+          prefix="$(sed -nE 's/^[[:space:]]*prefix[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' backend.tf | head -n 1)"
+          if [ -z "${prefix}" ]; then
+            echo "::error::No se encontró el prefijo del backend en ${ROOT}/backend.tf."
+            exit 1
+          fi
+          state="gs://${STATE_BUCKET}/${prefix}/default.tfstate"
+          if gcloud storage objects describe "${state}" --format='value(name)' > /dev/null 2> "${RUNNER_TEMP}/describe.err"; then
+            terraform init -input=false -no-color -backend-config="bucket=${STATE_BUCKET}"
+            echo "sin_estado=false" >> "${GITHUB_OUTPUT}"
+          elif grep -q 'not found: 404' "${RUNNER_TEMP}/describe.err"; then
+            echo "::notice::${ROOT} todavía no tiene estado (${state}): el plan se hace contra un estado vacío local y el apply crea el estado en el bucket."
+            printf 'terraform {\n  backend "local" {}\n}\n' > zz_sin_estado_override.tf
+            terraform init -input=false -no-color
+            echo "sin_estado=true" >> "${GITHUB_OUTPUT}"
+          else
+            cat "${RUNNER_TEMP}/describe.err"
+            echo "::error::No se pudo comprobar si existe ${state} con la cuenta de lectura."
+            exit 1
+          fi
 
       - name: terraform plan
         id: plan
@@ -229,6 +258,7 @@ jobs:
         if: always()
         env:
           PLAN_OUTCOME: ${{ steps.plan.outcome }}
+          SIN_ESTADO: ${{ steps.init.outputs.sin_estado }}
           CHANGES: ${{ steps.plan.outputs.changes }}
           FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
           CONFTEST_OUTCOME: ${{ steps.conftest.outcome }}
@@ -245,6 +275,9 @@ jobs:
             echo "### ${title} de \`${ROOT}\`"
             echo
             echo "- Plan (cuenta de lectura, sin candado): ${PLAN_OUTCOME:-no corrió}${line:+ (${line})}"
+            if [ "${SIN_ESTADO}" = "true" ]; then
+              echo "- Estado: la raíz todavía no tenía estado en el bucket; el plan partió de un estado vacío y el apply lo crea"
+            fi
             echo "- Conftest: ${CONFTEST_OUTCOME:-no corrió}"
             if [ "${DESTROY}" = "true" ]; then
               echo "- Comprobaciones del destroy: ${DESTROY_CHECK_OUTCOME:-no corrió}"
