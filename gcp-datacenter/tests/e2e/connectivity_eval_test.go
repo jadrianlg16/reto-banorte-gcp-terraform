@@ -127,6 +127,19 @@ func TestEvaluateConnectivity(t *testing.T) {
 		// ROUTED necesita trazas para comprobar la ruta.
 		{"unreachable_no_traces", expectRouted, false},
 		{"unreachable_no_traces", expectNotReachable, true},
+		// Sin equipo en la IP de onprem-sim: UNKNOWN_IP después del túnel prueba la ruta y nada
+		// más (2026-12-02, ejecución 46933340320).
+		{"routed_unknown_ip", expectRouted, true},
+		{"routed_unknown_ip", expectReachable, false},
+		{"routed_unknown_ip", expectNotReachable, false},
+		{"unknown_ip_before_vpn", expectRouted, false},
+		{"unknown_ip_before_vpn", expectNotReachable, false},
+		// Casos límite de la revisión de seguridad del PR #11: la excepción no se extiende.
+		{"routed_unknown_ip_other_ip", expectRouted, false},       // UNKNOWN_IP de otra IP
+		{"routed_unknown_ip_no_result", expectRouted, false},      // resultado sin definir
+		{"routed_unknown_ip_internal_error", expectRouted, false}, // otra causa de abort
+		{"routed_unknown_ip_viewer_missing", expectRouted, false}, // análisis parcial
+		{"routed_unknown_ip_mixed", expectRouted, false},          // una traza no pasa por la VPN
 	}
 	for _, c := range cases {
 		t.Run(c.fixture+"/"+c.expect, func(t *testing.T) {
@@ -155,5 +168,79 @@ func TestEvaluateConnectivity(t *testing.T) {
 	}
 	if err := evaluateConnectivity("OTRO", map[string]any{"reachabilityDetails": map[string]any{"result": "REACHABLE"}}); err == nil {
 		t.Error("una expectativa desconocida debía fallar")
+	}
+}
+
+// TestNetworkURI prueba sin GCP el paso de network_self_link al formato de gcloud
+// network-management, que rechaza la URL completa (2026-12-02).
+func TestNetworkURI(t *testing.T) {
+	cases := []struct {
+		link, want string
+		ok         bool
+	}{
+		{"https://www.googleapis.com/compute/v1/projects/example-project/global/networks/bnt-dev-net-spoke", "projects/example-project/global/networks/bnt-dev-net-spoke", true},
+		{"projects/example-project/global/networks/bnt-dev-net-spoke", "projects/example-project/global/networks/bnt-dev-net-spoke", true},
+		{"//compute.googleapis.com/projects/p-1/global/networks/n", "projects/p-1/global/networks/n", true},
+		{"https://www.googleapis.com/compute/v1/projects/p/regions/us-central1/subnetworks/s", "", false},
+		{"projects/p/global/networks/", "", false},
+		{"", "", false},
+	}
+	for _, c := range cases {
+		got, err := networkURI(c.link)
+		if (err == nil) != c.ok || got != c.want {
+			t.Errorf("networkURI(%q) = %q, %v; se esperaba %q (ok %v)", c.link, got, err, c.want, c.ok)
+		}
+	}
+}
+
+// TestDeclaresOutput prueba sin GCP cómo optionalOutput distingue una salida null (Terraform no
+// la guarda en el estado) de una que la raíz no declara.
+func TestDeclaresOutput(t *testing.T) {
+	dir := t.TempDir()
+	tf := "output \"lb_ip_address\" {\n  value = null\n}\n\n  output \"otra\"{\n  value = 1\n}\n# output \"comentada\" {\n"
+	if err := os.WriteFile(filepath.Join(dir, "outputs.tf"), []byte(tf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]bool{"lb_ip_address": true, "otra": true, "lb_ip": false, "comentada": false, "lb_ip_address_x": false} {
+		got, err := declaresOutput(dir, key)
+		if err != nil || got != want {
+			t.Errorf("declaresOutput(%q) = %v, %v; se esperaba %v", key, got, err, want)
+		}
+	}
+	if _, err := declaresOutput(t.TempDir(), "lb_ip_address"); err == nil {
+		t.Error("un directorio sin .tf debía fallar")
+	}
+
+	// optionalFromOutputs: ausente es null solo si la raíz la declara y el estado no está vacío.
+	cases := []struct {
+		name    string
+		all     map[string]any
+		key     string
+		want    string
+		present bool
+		ok      bool
+	}{
+		{"con valor", map[string]any{"lb_ip_address": "203.0.113.5", "otra": 1}, "lb_ip_address", "203.0.113.5", true, true},
+		{"null explícito", map[string]any{"lb_ip_address": nil, "otra": 1}, "lb_ip_address", "", false, true},
+		{"ausente y declarada", map[string]any{"otra": 1}, "lb_ip_address", "", false, true},
+		{"ausente y sin declarar", map[string]any{"otra": 1}, "lb_ip", "", false, false},
+		{"estado vacío", map[string]any{}, "lb_ip_address", "", false, false},
+		{"no es texto", map[string]any{"lb_ip_address": 5.0}, "lb_ip_address", "", false, false},
+	}
+	for _, c := range cases {
+		got, present, err := optionalFromOutputs(c.all, c.key, dir)
+		if got != c.want || present != c.present || (err == nil) != c.ok {
+			t.Errorf("%s: optionalFromOutputs = %q, %v, %v; se esperaba %q, %v (ok %v)", c.name, got, present, err, c.want, c.present, c.ok)
+		}
+	}
+	// Las raíces reales declaran las salidas opcionales que lee la prueba de humo.
+	root := helpers.RepoRoot(t)
+	for dir, key := range map[string]string{
+		"stages/3-workloads/envs/dev": "lb_ip_address",
+		"stages/2-networks":           "onprem_sim_network_name",
+	} {
+		if ok, err := declaresOutput(filepath.Join(root, dir), key); err != nil || !ok {
+			t.Errorf("%s debía declarar %s: %v, %v", dir, key, ok, err)
+		}
 	}
 }

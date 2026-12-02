@@ -562,6 +562,31 @@ Detalle (todo HYPOTHESIS salvo lo que dice "comprobado"):
 - Un paso `VIEWER_PERMISSION_MISSING` falla la prueba. Con `roles/viewer` en el único proyecto
   se espera que no aparezca; si aparece, agregar el rol de lectura que nombre el paso
   (propuesta).
+Falló el 2026-12-02 con `apply.yml` (46933340320, trabajo `dev / prueba de humo`), después de
+aplicar `1-base`, el hub y dev. Fueron tres causas en el código de la prueba, ninguna en la
+infraestructura:
+1. `lb_ip_address` de `3-workloads/envs/dev` no está en el estado. Terraform no guarda las
+   salidas con valor null y `optionalOutput` lo tomaba como error.
+2. gcloud rechaza la URL completa de `network_self_link` en `--source-network`
+   (`Invalid value for flag source_network ... Expected network in the following format:
+   projects/my-project/global/networks/my-network`) antes de llamar a la API. En los registros
+   de auditoría de 17:40 a 17:50 UTC no hay ninguna llamada de `tf-read` a
+   `networkmanagement.googleapis.com`.
+3. dev → on-premises termina en `UNDETERMINED`, con `ABORT` `UNKNOWN_IP` después de
+   `ARRIVE_AT_VPN_TUNNEL`, porque no hay VM en `192.168.0.10`. Es el caso anticipado arriba.
+Corregido en `tests/e2e/connectivity_test.go` (`optionalOutput` con `declaresOutput`,
+`networkURI` y `unknownIPAfterVPN`), con fixtures nuevos en `tests/e2e/testdata/connectivity/`.
+La excepción vale solo con resultado `UNDETERMINED` y con `UNKNOWN_IP` de la IP de destino de
+la prueba. Un estado sin salidas sigue siendo un error (revisión independiente del PR #11).
+Verificado el 2026-12-02 con `TEST_SMOKE=true TEST_E2E_STATE_BUCKET=<bucket> go test -run
+'^TestDevSmoke$' ./e2e/`, desde la máquina del dueño (con su cuenta, no con `tf-read`): `PASS`
+en 45 s.
+- dev → Cloud SQL dio `REACHABLE`.
+- dev → on-premises dio `UNDETERMINED`, con `UNKNOWN_IP` después del túnel (se acepta).
+- La prueba del balanceador se omitió.
+En la ejecución, `tf-read` leyó el estado de las tres raíces y `cloudsql.instances.get` respondió
+OK (registros de auditoría, 17:44 UTC). Que `tf-read` pueda crear las Connectivity Tests se
+comprueba en la siguiente ejecución.
 
 **51. Primera corrida de `pr.yml` (ADR 0021 y 0025).**
 Qué: que la pata `estático (terraform 1.9.8)` pase con `--skip test` y que `plan-gate` dé verde
@@ -827,7 +852,7 @@ repetir el apply.
 Qué: que `gcloud sql instances describe` de una instancia detenida dé
 `settings.activationPolicy = NEVER` y `state = RUNNABLE`, como dice la referencia de la API, y
 que `TestDevSmoke` falle con el mensaje de `sqlStoppedError` y no por otra causa.
-Dónde: `tests/e2e/connectivity_test.go:96` (`sqlStoppedError`); sin marcador.
+Dónde: `tests/e2e/connectivity_test.go:157` (`sqlStoppedError`); sin marcador.
 Si falla: ajustar la detección al campo que devuelva la API y su prueba
 `tests/e2e/sql_stopped_test.go`.
 
