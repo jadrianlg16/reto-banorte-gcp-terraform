@@ -42,9 +42,9 @@ locals {
   # Servicios con registros de acceso a datos (ADR 0029 §7). Valen para los tres entornos.
   data_access_services = toset([
     "cloudkms.googleapis.com",
+    "cloudsql.googleapis.com",
     "iam.googleapis.com",
     "secretmanager.googleapis.com",
-    "sqladmin.googleapis.com",
     "storage.googleapis.com",
   ])
 }

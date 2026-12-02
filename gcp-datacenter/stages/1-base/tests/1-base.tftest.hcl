@@ -82,7 +82,7 @@ run "plan_con_valores_de_ejemplo" {
     condition = alltrue([
       google_project_iam_audit_config.all_services.service == "allServices",
       length(google_project_iam_audit_config.all_services.audit_log_config) == 1,
-      toset(keys(google_project_iam_audit_config.data_access)) == toset(["cloudkms.googleapis.com", "iam.googleapis.com", "secretmanager.googleapis.com", "sqladmin.googleapis.com", "storage.googleapis.com"]),
+      toset(keys(google_project_iam_audit_config.data_access)) == toset(["cloudkms.googleapis.com", "cloudsql.googleapis.com", "iam.googleapis.com", "secretmanager.googleapis.com", "storage.googleapis.com"]),
       alltrue([for c in google_project_iam_audit_config.data_access : length(c.audit_log_config) == 2]),
     ])
     error_message = "ADMIN_READ para allServices y DATA_READ/DATA_WRITE para KMS, Secret Manager, IAM, Cloud SQL y Storage."
