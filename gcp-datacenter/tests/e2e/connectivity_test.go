@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +62,19 @@ func projectFromSelfLink(link string) (string, error) {
 	return "", fmt.Errorf("sin proyecto en %q", link)
 }
 
+// networkURI convierte un network_self_link ("https://www.googleapis.com/compute/v1/projects/
+// <proyecto>/global/networks/<red>") al formato que acepta `gcloud network-management
+// connectivity-tests create` ("projects/<proyecto>/global/networks/<red>"). Con la URL completa
+// gcloud falla antes de llamar a la API ("Invalid value for flag source_network"; visto el
+// 2026-12-02, ejecución 46933340320).
+func networkURI(link string) (string, error) {
+	i := strings.Index(link, "projects/")
+	if i < 0 || !strings.Contains(link[i:], "/global/networks/") || strings.HasSuffix(link, "/") {
+		return "", fmt.Errorf("no es una red de VPC: %q", link)
+	}
+	return link[i:], nil
+}
+
 // appSourceIP devuelve una IP de la subred app de un spoke (salida subnets de 2-networks/envs).
 func appSourceIP(t *testing.T, ctx context.Context, spoke *stageRun) (string, error) {
 	subnets := terraform.OutputMapOfObjectsContext(t, ctx, spoke.opts, "subnets")
@@ -70,12 +86,26 @@ func appSourceIP(t *testing.T, ctx context.Context, spoke *stageRun) (string, er
 }
 
 // optionalOutput lee una salida de texto que puede ser null a propósito (recurso
-// deshabilitado). Devuelve ("", false, nil) con null y un error si la salida no existe o no se
-// pudo leer: un error nunca debe confundirse con "deshabilitado".
+// deshabilitado). Devuelve ("", false, nil) con null y un error si la raíz no declara la salida
+// o no se pudo leer: un error nunca debe confundirse con "deshabilitado". Terraform no guarda en
+// el estado las salidas con valor null, así que `terraform output <clave>` falla para ellas
+// (lb_ip_address de dev sin balanceador, 2026-12-02): una salida ausente cuenta como null solo
+// si la raíz la declara (declaresOutput).
 func optionalOutput(t *testing.T, ctx context.Context, opts *terraform.Options, key string) (string, bool, error) {
-	var v any
-	if err := terraform.OutputStructContextE(t, ctx, opts, key, &v); err != nil {
-		return "", false, fmt.Errorf("salida %s: %w", key, err)
+	all, err := terraform.OutputAllContextE(t, ctx, opts)
+	if err != nil {
+		return "", false, fmt.Errorf("salidas de %s: %w", opts.TerraformDir, err)
+	}
+	v, present := all[key]
+	if !present {
+		declared, err := declaresOutput(opts.TerraformDir, key)
+		switch {
+		case err != nil:
+			return "", false, fmt.Errorf("salida %s: %w", key, err)
+		case !declared:
+			return "", false, fmt.Errorf("salida %s: %s no la declara", key, opts.TerraformDir)
+		}
+		return "", false, nil
 	}
 	if v == nil {
 		return "", false, nil
@@ -85,6 +115,28 @@ func optionalOutput(t *testing.T, ctx context.Context, opts *terraform.Options, 
 		return "", false, fmt.Errorf("salida %s: se esperaba texto y llegó %v", key, v)
 	}
 	return s, true, nil
+}
+
+// declaresOutput dice si algún .tf de dir declara `output "<key>"`.
+func declaresOutput(dir, key string) (bool, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.tf"))
+	if err != nil {
+		return false, err
+	}
+	if len(files) == 0 {
+		return false, fmt.Errorf("sin archivos .tf en %s", dir)
+	}
+	re := regexp.MustCompile(`(?m)^\s*output\s+"` + regexp.QuoteMeta(key) + `"\s*\{`)
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			return false, err
+		}
+		if re.Match(raw) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // sqlStoppedError devuelve un error si la instancia (respuesta de `gcloud sql instances
@@ -151,8 +203,13 @@ func buildConnectivityChecks(t *testing.T, ctx context.Context, runs map[string]
 		t.Errorf("faltan las raíces %s o %s: no hay pruebas de conectividad", keyHub, spokeKey("dev"))
 		return nil
 	}
-	devNetwork := terraform.OutputContext(t, ctx, devNet.opts, "network_self_link")
-	project, err := projectFromSelfLink(devNetwork)
+	devSelfLink := terraform.OutputContext(t, ctx, devNet.opts, "network_self_link")
+	project, err := projectFromSelfLink(devSelfLink)
+	if err != nil {
+		t.Errorf("network_self_link de %s: %v", spokeKey("dev"), err)
+		return nil
+	}
+	devNetwork, err := networkURI(devSelfLink)
 	if err != nil {
 		t.Errorf("network_self_link de %s: %v", spokeKey("dev"), err)
 		return nil
@@ -231,15 +288,21 @@ func buildConnectivityChecks(t *testing.T, ctx context.Context, runs map[string]
 
 	// 4) dev → prod: sin peering entre spokes (ADR 0003), no debe ser alcanzable.
 	if prodNet := runs[spokeKey("prod")]; prodNet != nil {
-		if dst, err := appSourceIP(t, ctx, prodNet); err != nil {
+		dst, err := appSourceIP(t, ctx, prodNet)
+		if err != nil {
 			t.Errorf("dev → prod: no se pudo elegir IP de destino en prod: %v", err)
-		} else {
+		}
+		prodNetwork, netErr := networkURI(terraform.OutputContext(t, ctx, prodNet.opts, "network_self_link"))
+		if netErr != nil {
+			t.Errorf("dev → prod: %v", netErr)
+		}
+		if err == nil && netErr == nil {
 			checks = append(checks, connectivityCheck{
 				name:    "e2e-" + runID + "-dev-prod",
 				project: project,
 				args: append(append([]string{}, srcArgs...),
 					"--destination-ip-address="+dst, "--destination-port=22", "--protocol=TCP",
-					"--destination-network="+terraform.OutputContext(t, ctx, prodNet.opts, "network_self_link"),
+					"--destination-network="+prodNetwork,
 					"--destination-project="+project),
 				expect:    expectNotReachable,
 				rationale: "los entornos están aislados por la red: no hay peering entre spokes (ADR 0003)",
@@ -284,13 +347,16 @@ func summarizeConnectivity(result map[string]any) connectivitySummary {
 
 // evaluateConnectivity compara el resultado de `connectivity-tests describe` con lo esperado.
 // Exige un resultado definido: UNDETERMINED, AMBIGUOUS o vacío fallan siempre, igual que
-// cualquier paso abort en una traza (el análisis no terminó y no prueba nada).
+// cualquier paso abort en una traza (el análisis no terminó y no prueba nada). Única excepción,
+// solo con expectRouted: el análisis que se detiene con UNKNOWN_IP después del túnel VPN
+// (unknownIPAfterVPN).
 func evaluateConnectivity(expect string, result map[string]any) error {
 	s := summarizeConnectivity(result)
-	if len(s.aborts) > 0 {
+	routedToUnknownIP := expect == expectRouted && unknownIPAfterVPN(result)
+	if len(s.aborts) > 0 && !routedToUnknownIP {
 		return fmt.Errorf("análisis abortado (%s): el resultado %q no prueba nada", strings.Join(s.aborts, ", "), s.result)
 	}
-	if s.result != "REACHABLE" && s.result != "UNREACHABLE" {
+	if s.result != "REACHABLE" && s.result != "UNREACHABLE" && !routedToUnknownIP {
 		return fmt.Errorf("resultado no definido %q: se exige REACHABLE o UNREACHABLE", s.result)
 	}
 	switch expect {
@@ -315,6 +381,36 @@ func evaluateConnectivity(expect string, result map[string]any) error {
 		return fmt.Errorf("expectativa desconocida %q", expect)
 	}
 	return nil
+}
+
+// unknownIPAfterVPN dice si todos los pasos abort del resultado son UNKNOWN_IP y vienen después
+// de que su traza llegó a un túnel VPN (hay al menos uno). Es lo que da dev → on-premises sin
+// ningún equipo en esa IP de onprem-sim (sin la VM DNS opcional): la ruta por la HA VPN quedó
+// probada y el análisis solo no encuentra el destino. Visto el 2026-12-02 en la ejecución
+// 46933340320 de apply.yml (pendientes-apply.md, punto 50). Un abort de otra causa, uno antes
+// del túnel o un paso VIEWER_PERMISSION_MISSING dan false.
+func unknownIPAfterVPN(result map[string]any) bool {
+	found := false
+	for _, trace := range helpers.PathList(result, "reachabilityDetails.traces") {
+		viaVPN := false
+		for _, step := range helpers.PathList(trace, "steps") {
+			state := helpers.PathString(step, "state")
+			if state == "ARRIVE_AT_VPN_TUNNEL" ||
+				(state == "APPLY_ROUTE" && helpers.PathString(step, "route.nextHopType") == "NEXT_HOP_VPN_TUNNEL") {
+				viaVPN = true
+			}
+			if state == "VIEWER_PERMISSION_MISSING" {
+				return false
+			}
+			if _, isAbort := helpers.Path(step, "abort"); isAbort || state == "ABORT" {
+				if !viaVPN || helpers.PathString(step, "abort.cause") != "UNKNOWN_IP" {
+					return false
+				}
+				found = true
+			}
+		}
+	}
+	return found
 }
 
 // routedThroughVPN exige evidencia positiva de que la traza sale hacia on-premises por la HA

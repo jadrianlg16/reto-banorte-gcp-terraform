@@ -1,0 +1,17 @@
+{
+  "name": "projects/example-project/locations/global/connectivityTests/e2e-x-dev-onprem",
+  "protocol": "TCP",
+  "reachabilityDetails": {
+    "result": "UNDETERMINED",
+    "verifyTime": "2026-12-02T17:50:00Z",
+    "traces": [
+      {
+        "steps": [
+          {"state": "START_FROM_PRIVATE_NETWORK", "projectId": "example-project", "network": {"displayName": "bnt-dev-net-spoke"}},
+          {"state": "APPLY_EGRESS_FIREWALL_RULE", "projectId": "example-project", "firewall": {"action": "ALLOW", "direction": "EGRESS", "displayName": "default-allow-egress"}},
+          {"state": "ABORT", "abort": {"cause": "UNKNOWN_IP", "ipAddress": "192.168.0.10", "resourceUri": "projects/example-project/global/networks/bnt-dev-net-spoke"}}
+        ]
+      }
+    ]
+  }
+}
