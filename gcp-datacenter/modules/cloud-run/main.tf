@@ -131,6 +131,12 @@ resource "google_cloud_run_v2_service" "this" {
   }
 
   lifecycle {
+    # El escalado de instancias va en template.scaling. El bloque scaling del servicio no se
+    # declara, pero la API lo devuelve (manual_instance_count = 0 y min_instance_count = 0): sin
+    # esto, cada plan después del primer apply quiere quitarlo (dev, 2026-12-02, pr.yml
+    # 46965605317) y drift.yml lo vería como deriva.
+    ignore_changes = [scaling]
+
     precondition {
       condition     = local.region_code != ""
       error_message = "La región no está en region_codes."

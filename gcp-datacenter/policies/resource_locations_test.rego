@@ -38,6 +38,46 @@ test_locations_bucket_asia_denied if {
 	count(all_denials(plan)) == 1
 }
 
+# Un recurso ya aplicado puede traer la región como URL de Compute (NEG sin servidor de Cloud Run,
+# pr.yml 46965605317): se revisa el nombre del final.
+test_locations_compute_url_allowed_pass if {
+	plan := mk_plan([
+		mk_create("module.cloud_run[\"primary\"].google_compute_region_network_endpoint_group.this", "google_compute_region_network_endpoint_group", {
+			"name": "bnt-dev-app-run-usc1-neg",
+			"region": "https://www.googleapis.com/compute/v1/projects/example-project-id/regions/us-central1",
+		}),
+		mk_create("google_compute_instance_group_manager.zonal", "google_compute_instance_group_manager", {
+			"name": "bnt-dev-app-mig-use4-b",
+			"zone": "projects/example-project-id/zones/us-east4-b",
+		}),
+	])
+	count(rule_denials(plan, "resource_locations")) == 0
+}
+
+test_locations_compute_url_other_region_denied if {
+	plan := mk_plan([
+		mk_create("google_compute_region_network_endpoint_group.euw1", "google_compute_region_network_endpoint_group", {
+			"name": "bnt-dev-app-run-euw1-neg",
+			"region": "https://www.googleapis.com/compute/v1/projects/example-project-id/regions/europe-west1",
+		}),
+		mk_create("google_compute_instance_group_manager.usw1", "google_compute_instance_group_manager", {
+			"name": "bnt-dev-app-mig-usw1-a",
+			"zone": "https://www.googleapis.com/compute/beta/projects/example-project-id/zones/us-west1-a",
+		}),
+	])
+	count(rule_denials(plan, "resource_locations")) == 2
+}
+
+# Solo se recorta una URL o ruta de región o zona de Compute: otra forma que termina en una región
+# permitida se revisa entera.
+test_locations_url_lookalike_denied if {
+	rc := mk_create("google_compute_region_network_endpoint_group.raro", "google_compute_region_network_endpoint_group", {
+		"name": "bnt-dev-app-run-raro-neg",
+		"region": "https://example.com/compute/v1/projects/p/regions/us-central1",
+	})
+	count(rule_denials(mk_plan([rc]), "resource_locations")) == 1
+}
+
 test_locations_region_denied if {
 	rc := mk_create("module.spoke.google_compute_subnetwork.this[\"app\"]", "google_compute_subnetwork", {"name": "bnt-dev-net-app-euw1", "region": "europe-west1"})
 	count(rule_denials(mk_plan([rc]), "resource_locations")) == 1

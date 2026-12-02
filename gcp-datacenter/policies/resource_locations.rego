@@ -26,21 +26,35 @@
 #
 # Valores desconocidos o vacíos: no se rechazan. Un recurso que toma la ubicación de otro del mismo
 # plan hereda la revisión del otro.
+#
+# Un recurso que ya existe trae en el plan la ubicación como la guarda el proveedor, y algunos la
+# guardan como URL de la API de Compute: el NEG sin servidor de Cloud Run de dev, después de su
+# apply del 2026-12-02, planeó `region = https://www.googleapis.com/compute/v1/projects/<ID>/regions/us-central1`
+# (pr.yml 46965605317). De una URL o ruta de región o zona (`[https://www.googleapis.com/compute/<versión>/]projects/<proyecto>/regions|zones/<nombre>`)
+# se revisa solo el nombre del final; cualquier otra forma se revisa entera.
 package main
 
 resource_location_regions := {"us-central1", "us-east4"}
 
 resource_location_others := {"us", "global"}
 
-resource_location_allowed(value) if lower(value) in resource_location_regions
+# Nombre de la región o zona de una URL o ruta de Compute; cualquier otro valor, tal cual.
+resource_location_name(value) := name if {
+	regex.match(`^(https://www\.googleapis\.com/compute/(v1|beta)/)?projects/[^/]+/(regions|zones)/[a-z0-9-]+$`, lower(value))
+	parts := split(value, "/")
+	name := parts[count(parts) - 1]
+} else := value
 
-resource_location_allowed(value) if lower(value) in resource_location_others
+resource_location_allowed(value) if lower(resource_location_name(value)) in resource_location_regions
+
+resource_location_allowed(value) if lower(resource_location_name(value)) in resource_location_others
 
 # Zona de una región permitida: `<región>-<letra>`.
 resource_location_allowed(value) if {
+	name := lower(resource_location_name(value))
 	some region in resource_location_regions
-	startswith(lower(value), sprintf("%s-", [region]))
-	regex.match(`^[a-z]$`, substring(lower(value), count(region) + 1, -1))
+	startswith(name, sprintf("%s-", [region]))
+	regex.match(`^[a-z]$`, substring(name, count(region) + 1, -1))
 }
 
 # Pares [ruta, valor] con las ubicaciones conocidas de un recurso.

@@ -536,6 +536,14 @@ corrida de `drift.yml`) vería un cambio. El hub planeó solo un cambio de salid
 con `terraform plan -lock=false` de `stages/3-workloads/envs/dev` contra el estado real (cuenta
 del dueño): `No changes. Your infrastructure matches the configuration.` El proveedor ya ignora
 `etag` y `name` del tablero al comparar.
+Falló otra vez el 2026-12-02 en el plan de `stages/3-workloads/envs/dev` de `pr.yml`
+(46965605317), después del primer apply de Cloud Run (46965091280): `Plan: 0 to add, 1 to
+change` en `module.cloud_run["primary"].google_cloud_run_v2_service.this`, que quería quitar el
+bloque `scaling` del servicio (`manual_instance_count = 0`, `min_instance_count = 0`). El módulo
+no lo declara (el escalado va en `template.scaling`), pero la API lo devuelve. Corregido en
+`modules/cloud-run/main.tf` con `ignore_changes = [scaling]`. Verificado el 2026-12-02 con
+`terraform plan -lock=false` de `stages/3-workloads/envs/dev` contra el estado real (cuenta del
+dueño): `No changes. Your infrastructure matches the configuration.`
 
 **49. Recursos no administrados: formatos de Cloud Asset y lista de permitidos.**
 Qué: el formato de `name` que devuelve Cloud Asset para cada tipo y que
@@ -1578,6 +1586,14 @@ política de organización (punto 3), escrita aparte.
 Dónde: `policies/resource_locations.rego:31`.
 Si falla: agregar la ubicación a la regla y a `additional_allowed_locations` de `0-bootstrap`
 juntas (propuesta).
+Falló el 2026-12-02 en el plan de `stages/3-workloads/envs/dev` de `pr.yml` (46965605317), después
+del apply de Cloud Run: con el NEG sin servidor ya creado, el plan lo trae con
+`region = https://www.googleapis.com/compute/v1/projects/<ID>/regions/us-central1`, y la regla lo
+rechazó porque comparaba el valor entero. La ubicación es correcta; el formato no. Corregido en
+`policies/resource_locations.rego`: de una URL o ruta de región o zona de Compute se revisa el
+nombre del final, y cualquier otra forma se revisa entera (pruebas en
+`resource_locations_test.rego`). Verificado el 2026-12-02 con `bash scripts/policy-check.sh`
+(las pruebas nuevas pasan) y en `pr.yml` del PR del arreglo.
 
 **148. `TestOrg`: políticas con padre proyecto y su destroy.**
 Qué: con organización (`TERRATEST_ORG_ID` y `TEST_ALLOW_ORG`): que la prueba cree las políticas
@@ -1653,6 +1669,15 @@ Dónde: `stages/0-bootstrap/service_accounts.tf:277` (Monitoring) y `:108` (GKE)
 Si falla: agregar el rol de Monitoring más chico que nombre el error, nunca `monitoring.editor`
 (trae permisos de Service Usage); para GKE, el permiso que falte sin permisos sobre objetos de
 Kubernetes (propuesta).
+Encontrado el 2026-12-02, antes de que fallara: el `terraform plan -lock=false` de
+`stages/3-workloads/envs/dev` contra el estado real (cuenta del dueño), con el nombre de sslip.io
+de la IP real en `domain_names`, reemplaza la verificación de disponibilidad destruyendo primero
+(`-/+`, el host fuerza el reemplazo) mientras la alerta `uptime["web"]` todavía la usa. La
+referencia de `projects.uptimeCheckConfigs.delete` dice que el borrado "will fail if the Uptime
+check configuration is referenced by an alert policy". Corregido en
+`modules/observability/main.tf` con `create_before_destroy`. Con el arreglo, el mismo plan
+muestra `+/-` (crea primero): `Plan: 2 to add, 3 to change, 2 to destroy`. Que el reemplazo pase
+en el apply con los dominios es HYPOTHESIS hasta esa ejecución.
 
 **154. Regla 2 de la denegación con Service Usage.**
 Qué: la regla sin etiqueta niega además `serviceusage.googleapis.com/services.enable`,
