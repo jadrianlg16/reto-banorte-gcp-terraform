@@ -60,8 +60,10 @@ mig_min_replicas = 2
 mig_max_replicas = 6
 
 # Imagen del repositorio de prod de la aplicación (salida artifact_registry_repositories de
-# 1-base): Binary Authorization solo admite ese repositorio en los clústeres de prod. Una
-# etiqueta de versión o un digest, nunca latest.
+# 1-base): la política de Binary Authorization del proyecto niega las imágenes de otros
+# registros. Sin binary_authorization_env_attestors en 1-base (por defecto), la lista de
+# permitidos es global y también admite los repositorios de dev y qa (riesgo del ADR 0024).
+# Una etiqueta de versión o un digest, nunca latest.
 cloud_run_image = "us-docker.pkg.dev/example-lz-000000/bnt-prod-app/api:1.0.0"
 
 sql_tier             = "db-custom-2-7680"

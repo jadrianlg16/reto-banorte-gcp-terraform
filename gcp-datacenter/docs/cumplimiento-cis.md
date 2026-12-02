@@ -127,7 +127,7 @@ organización, no se cumplen.
 
 | 5.0 | 3.0 · categoría SCC | Recomendación | Cómo lo aborda el repositorio | Estado |
 |---|---|---|---|---|
-| 3.1 | 3.1 · `DEFAULT_NETWORK` | Sin red `default` | El proyecto ya existe y trae la red `default`: se borra a mano antes de `0-bootstrap` (ADR 0029 §6; el runbook 01 todavía no tiene el paso). `compute.skipDefaultNetworkCreation` ya no está en `modules/org` (solo actúa al crear un proyecto). Todas las VPC del repositorio son propias (3.2). | **Manual** |
+| 3.1 | 3.1 · `DEFAULT_NETWORK` | Sin red `default` | El proyecto ya existe y trae la red `default`: se borra a mano antes de `0-bootstrap` (ADR 0029 §6; paso 3 del runbook 01). `compute.skipDefaultNetworkCreation` ya no está en `modules/org` (solo actúa al crear un proyecto). Todas las VPC del repositorio son propias (3.2). | **Manual** |
 | 3.2 | 3.2 · `LEGACY_NETWORK` | Sin redes heredadas | Todas las VPC en modo personalizado: `auto_create_subnetworks = false` en `modules/network-hub/main.tf` y `modules/network-spoke/main.tf`. | **Código** |
 | 3.3 | 3.3 · `DNSSEC_DISABLED` | DNSSEC en Cloud DNS | Solo zonas privadas (`visibility = "private"` fijo en `modules/dns/main.tf`); la zona pública del dominio queda fuera del repositorio. | **No aplica** |
 | 3.4 | 3.4 · `RSASHA1_FOR_SIGNING` | Sin RSASHA1 en la llave de firma de llaves | Igual que 3.3. | **No aplica** |
@@ -236,8 +236,8 @@ toma la última columna de cada fila de §3 cuyo primer campo es un ID, le quita
 - "Revisión en PR" no es el control principal de ninguna fila: checkov y Conftest refuerzan
   controles que ya están en el código.
 - "Código" está escrito y pasa `scripts/check.sh` (plan con proveedor simulado), no aplicado.
-  "Manual" es borrar la red `default`: escrito en el ADR 0029, no hecho. Nada de esto cuenta como
-  cumplido hasta la evaluación del pendiente 56.
+  "Manual" es borrar la red `default`: escrito en el ADR 0029 y en el runbook 01, no hecho. Nada
+  de esto cuenta como cumplido hasta la evaluación del pendiente 56.
 
 ## 5. Lo que queda abierto
 
@@ -320,9 +320,9 @@ el pendiente 56 y los pendientes 131 a 135.
 
 ### 5.5 Pasos manuales por hacer
 
-- **3.1**: borrar la red `default` del proyecto antes de `0-bootstrap` (ADR 0029 §6). El runbook
-  01 todavía no tiene el paso ni su evidencia (`gcloud compute networks list --project=<proyecto>`
-  sin `default`).
+- **3.1**: borrar la red `default` del proyecto antes de `0-bootstrap` (ADR 0029 §6). Está en el
+  paso 3 del runbook 01 y su evidencia en su sección Verificación (`gcloud compute networks list
+  --project=<proyecto>` sin `default`); falta hacerlo.
 - Con organización, los pasos A a E de "Controles manuales del CIS" del runbook 01 (§5.2). Quedan
   como HYPOTHESIS en el runbook la ruta de los roles de administración, la 2SV por grupo de
   configuración, el filtro de `gcloud logging read`, cómo se vuelve a activar Access

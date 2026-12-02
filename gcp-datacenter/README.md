@@ -26,10 +26,10 @@ entregar la operación: [`docs/transferencia-de-conocimiento.md`](docs/transfere
   facturación de pago; ninguna raíz lo crea ni lo borra. `dev`, `qa` y `prod` conviven en él,
   separados por una VPC por entorno, por los nombres `<prefix>-<env>-` y la etiqueta `env`, y
   por una cuenta del pipeline por entorno ligada a su entorno de GitHub (ADR 0029 §9). Lo que
-  ya no separa (los permisos sin condición de las cuentas de entorno sobre Compute, GKE, Cloud
-  Run, Cloud SQL, Memorystore, Filestore, Backup and DR y Monitoring, los agentes de servicio y
-  las cuotas) queda como riesgo aceptado en el mismo ADR, con lo que lo detecta y lo que lo
-  cerraría.
+  ya no separa (los permisos sin condición de las cuentas de entorno sobre Compute, Cloud Run,
+  Memorystore, Filestore, Backup for GKE, Certificate Manager y Monitoring; los huecos de las
+  condiciones de GKE, Cloud SQL y Backup and DR; los agentes de servicio y las cuotas) queda
+  como riesgo aceptado en el mismo ADR, con lo que lo detecta y lo que lo cerraría.
 - **La organización es opcional** (`org_id`, `null` por defecto). Con organización,
   `0-bootstrap`, que aplica una persona, aplica políticas de organización al proyecto y, con
   `access_policy_id`, un perímetro de VPC-SC en dry-run que rodea todo el proyecto
