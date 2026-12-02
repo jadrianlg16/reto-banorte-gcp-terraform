@@ -285,7 +285,7 @@ Estados:
 | Versiones fijadas con `.terraform.lock.hcl`, nombres, etiquetas obligatorias, README con terraform-docs, sin secretos, WIF sin llaves JSON (Convenciones obligatorias) | Demostrado en el repositorio | `versions.tf` y lock de cada raíz; Conftest `required_labels`; `bash scripts/docs.sh --check` → `PASS (33)` (2026-12-02); ADR 0001 y 0023 |
 | `fmt`, `validate`, `tflint` y checkov en cada PR; Conftest sobre el plan (Flujo del pipeline, pasos 1 y 2) | Demostrado | `pr.yml` en los PR #8 y #10 a #15. Con planes reales, Conftest rechazó el plan de dev de 46965605317 (`resource_locations`, punto 147) y `plan-gate` salió en rojo; en el commit siguiente, 46967947160 en verde. `policy-check.sh` → 138 pruebas y 43 planes de ejemplo con el resultado esperado (README, 24 nov 2026) |
 | Plan por etapa y entorno con resumen en el PR y costo con Infracost (paso 3) | Demostrado; Infracost es hueco (§5) | `pr.yml` con `GCP_ENABLED`: un plan por raíz, el trabajo `comentario del plan` y `plan-gate` (46965605317) |
-| Merge a `main` aplica dev; qa después de dev; prod con dos revisores (pasos 4 y 5) | Demostrado en parte; los revisores son hueco (§5) | `apply.yml`: dev, prueba de humo de dev, qa y prod en cadena (46941537473); con la prueba de humo en rojo, qa y prod se saltaron (46933340320). Las ejecuciones se lanzaron con `workflow_dispatch`; en las de `push` de los merges del día solo corrió `GCP habilitado` y las raíces se saltaron (por ejemplo, 46940917549) |
+| Merge a `main` aplica dev; qa después de dev; prod con dos revisores (pasos 4 y 5) | Demostrado en parte; los revisores son hueco (§5) | `apply.yml`: dev, prueba de humo de dev, qa y prod en cadena (46941537473); con la prueba de humo en rojo, qa y prod se saltaron (46933340320). Las ejecuciones se lanzaron con `workflow_dispatch`; en las de `push` de los merges del día solo corrió `GCP habilitado` y las raíces se saltaron, con `GCP_ENABLED` en `false` (por ejemplo, 46940917549; §6) |
 | Drift diario (paso 6) | Demostrado | `drift.yml` 46974125950, lanzado a mano el 2026-12-02: ocho raíces sin cambios, sin incidencias y 0 recursos no administrados. La corrida programada no se revisó |
 | Ramas protegidas y CODEOWNERS por etapa (Gobierno) | Hueco (§5) | `.github/CODEOWNERS` con marcadores |
 | Una cuenta por etapa con mínimo privilegio, por WIF (Gobierno) | Demostrado en parte | Nueve cuentas creadas por `0-bootstrap`; cada raíz aplicó con la suya (fila de IAM de §4.2). El mínimo privilegio solo se probó en lo que despliega el escenario B (punto 97) |
@@ -362,6 +362,7 @@ Estados:
   configuration.`, ninguna incidencia de deriva abierta, y en Cloud Asset 438 recursos, 266
   administrados, 91 hijos, 80 permitidos y `NO ADMINISTRADOS: 0`; el listado trae el proyecto
   mismo (punto 118).
-- **Ejecuciones de `push`:** los merges de los PR #10 a #15 dispararon `apply.yml` por `push`
+- **Ejecuciones de `push`:** los merges de los PR #8 a #15 dispararon `apply.yml` por `push`
   (por ejemplo 46933239651, 46940917549 y 46973889411), con las raíces saltadas: solo corrió el
-  trabajo `GCP habilitado` (`gh run view`).
+  trabajo `GCP habilitado`, porque `GCP_ENABLED` valía `false` al integrar (aviso `GCP_ENABLED no
+  es "true"` en las ocho, de 46827523037 a 46973889411; `gh run view <id> --log`).

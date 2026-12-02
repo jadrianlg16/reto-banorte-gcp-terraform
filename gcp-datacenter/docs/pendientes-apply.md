@@ -1501,7 +1501,7 @@ Verificado en parte el 2026-12-02 con `apply.yml` lanzado con `workflow_dispatch
 los trabajos `apply` de `common` (`1-base` y el hub) y de `dev` (46933340320), y de `qa` y `prod`
 (46941537473), se autenticaron con la cuenta de su raíz y aplicaron. Falta `push`: en las
 ejecuciones por `push` de los merges del día solo corrió `GCP habilitado` y las raíces se
-saltaron (por ejemplo, 46940917549). `destroy.yml` no ha corrido.
+saltaron, porque `GCP_ENABLED` valía `false` (por ejemplo, 46940917549). `destroy.yml` no ha corrido.
 
 **124. Trabajo sin entorno o fuera de `main`: `tf-read` y `attribute.deploy = none`.**
 Qué: que un trabajo sin entorno de GitHub (el `plan` de un PR, `drift.yml`), de otra rama, de
