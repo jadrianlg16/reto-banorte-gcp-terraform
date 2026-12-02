@@ -128,6 +128,21 @@ resource "google_artifact_registry_repository_iam_member" "run_agent_reader" {
   member     = local.service_agents["run"]
 }
 
+# Cloud Run también exige a quien crea o cambia el servicio (la cuenta de cargas del entorno,
+# tf-wl-<env>) Artifact Registry Reader sobre el repositorio de la imagen ("Required roles" de
+# https://docs.cloud.google.com/run/docs/deploying). Solo los repositorios de su entorno. Sin
+# esto, crear el servicio de dev falló el 2026-12-02 con 403
+# artifactregistry.repositories.downloadArtifacts (pendientes-apply.md, punto 42).
+resource "google_artifact_registry_repository_iam_member" "workloads_reader" {
+  for_each = local.repositories
+
+  project    = google_artifact_registry_repository.this[each.key].project
+  location   = google_artifact_registry_repository.this[each.key].location
+  repository = google_artifact_registry_repository.this[each.key].repository_id
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${local.stage_service_accounts["3-workloads/${each.value.environment}"]}"
+}
+
 # Publicación: writer solo sobre el repositorio de su entorno y aplicación. Es la única vía para
 # que una imagen llegue a un registro que Binary Authorization admite.
 resource "google_artifact_registry_repository_iam_member" "writer" {
