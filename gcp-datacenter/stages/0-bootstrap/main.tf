@@ -280,7 +280,7 @@ resource "google_billing_budget" "project" {
 
   budget_filter {
     projects               = ["projects/${local.project_number}"]
-    credit_types_treatment = "INCLUDE_ALL_CREDITS"
+    credit_types_treatment = "EXCLUDE_ALL_CREDITS" # costo antes de créditos: con el crédito de la prueba gratuita, INCLUDE_ALL_CREDITS mediría 0 y no avisaría
     calendar_period        = "MONTH"
   }
 
