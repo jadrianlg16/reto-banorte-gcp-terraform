@@ -553,6 +553,23 @@ contra el proyecto real. Que el listado traiga el proyecto mismo es el punto 118
 Dónde: [`pipeline.md`](pipeline.md) §1.3; `scripts/unmanaged-resources.py:54`;
 `scripts/unmanaged-allowlist.txt:11`.
 Si falla: agregar reglas con su motivo, nunca un tipo completo sin razón.
+Falló el 2026-12-02, antes de correr `drift.yml`: el trabajo reproducido a mano con la cuenta
+del dueño (`gcloud asset search-all-resources --scope=projects/<ID> --format=json`, los nueve
+estados del bucket y `scripts/unmanaged-resources.py`), después del apply de Cloud Run
+(46965091280), listó 439 recursos y 103 no administrados:
+- 19 zonas de Cloud DNS y la política de Binary Authorization, que Cloud Asset nombra por el ID
+  numérico de la zona y como `projects/<número>/policy`;
+- 54 registros de esas zonas y 2 revisiones de Cloud Run (la revisión no cuelga de la ruta del
+  servicio; su `parentFullResourceName` sí es el servicio);
+- 18 rutas `default-route-r-<hex>`, 6 direcciones que reserva Google (`dns-forwarding-`,
+  `nat-auto-ip-` y `serverless-ipv4-cloudrun-`) y 3 respaldos de Cloud SQL creados al activar
+  PITR.
+Corregido en `scripts/unmanaged-resources.py` (zona por `managed_zone_id`, política por
+`projects/<p>/policy` e hijo por `parentFullResourceName`) y en `scripts/unmanaged-allowlist.txt`
+(rutas, tres familias de direcciones y respaldos, con su motivo y el riesgo aceptado de los
+respaldos bajo demanda). Verificado el 2026-12-02 con el mismo listado y los mismos estados:
+`NO ADMINISTRADOS: 0` (266 administrados, 91 hijos, 81 permitidos). Falta la corrida de
+`drift.yml` con `tf-read` (punto 118).
 
 **50. Cuenta de lectura `tf-read` y prueba de humo de dev.**
 Qué: `GCP_AUDIT_SERVICE_ACCOUNT` ya no es una cuenta creada a mano: es `<prefix>-tf-read`, la

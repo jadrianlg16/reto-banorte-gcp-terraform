@@ -122,6 +122,38 @@ um --assets "$u/assets-imagenes.json" --state "$u/1-base.state.json" --allowlist
   >"$tmp/out-img2.txt" 2>&1
 grep -c '^NO ADMINISTRADO artifactregistry.googleapis.com/DockerImage ' "$tmp/out-img2.txt" >"$tmp/n-img.txt"
 check "unmanaged-resources: sin la regla de imágenes, la imagen del repositorio manual sale como no administrada" 1 "$(cat "$tmp/n-img.txt")"
+# Formas que mostró la primera corrida con el proyecto real (2026-12-02): zona de Cloud DNS por su
+# ID numérico y sus registros bajo locations/global, revisión de Cloud Run hija de su servicio por
+# parentFullResourceName, política de Binary Authorization projects/<n>/policy, y lo que crea
+# Google (ruta default-route-r-, direcciones de reenvío de DNS, Cloud NAT y Cloud Run, respaldo de
+# Cloud SQL). Salen la zona y el servicio manuales con sus hijos, el node pool manual (también con
+# su padre declarado) y una dirección con nombre parecido (nat-auto-ip-manual).
+um --assets "$u/assets-servicios.json" --state "$u/servicios.state.json" >"$tmp/out-svc.txt" 2>&1
+check "unmanaged-resources: servicios: sale con 1 por lo manual" 1 $?
+grep '^NO ADMINISTRADO ' "$tmp/out-svc.txt" >"$tmp/got-svc.txt"
+if diff -u "$u/expected-servicios.txt" "$tmp/got-svc.txt"; then
+  echo "OK    unmanaged-resources: servicios: exactamente los 6 recursos manuales esperados"
+else
+  echo "FALLA unmanaged-resources: servicios: la lista de no administrados no coincide"
+  cat "$tmp/out-svc.txt"
+  fails=$((fails + 1))
+fi
+grep -q '^  administrados por Terraform: 4$' "$tmp/out-svc.txt" &&
+  grep -q '^  hijos de un recurso administrado: 3$' "$tmp/out-svc.txt" &&
+  grep -q '^  permitidos por regla: 5$' "$tmp/out-svc.txt"
+check "unmanaged-resources: servicios: zona por ID, política, servicio y clúster administrados (4), 2 registros y 1 revisión hijos (3), ruta, 3 direcciones y respaldo permitidos (5)" 0 $?
+# La revisión es hija por su padre declarado, no por la ruta: sin parentFullResourceName sale.
+"$PY" -c '
+import json, sys
+a = json.load(open(sys.argv[1], encoding="utf-8"))
+for x in a:
+    if x["assetType"] == "run.googleapis.com/Revision":
+        x.pop("parentFullResourceName", None)
+json.dump(a, open(sys.argv[2], "w", encoding="utf-8"))
+' "$u/assets-servicios.json" "$tmp/a-svc-sin-padre.json"
+um --assets "$tmp/a-svc-sin-padre.json" --state "$u/servicios.state.json" >"$tmp/out-svc2.txt" 2>&1
+grep -q '^NO ADMINISTRADO run.googleapis.com/Revision projects/111111111111/locations/us-central1/revisions/bnt-dev-app-run-usc1-00001-abc' "$tmp/out-svc2.txt"
+check "unmanaged-resources: servicios: sin parentFullResourceName, la revisión del servicio administrado sale" 0 $?
 # drift.yml lista el proyecto (no una carpeta) y pasa su ID y su número al script.
 grep -qF -- '--scope="projects/${PROJECT_ID}"' "$WF/drift.yml" &&
   grep -qF -- '--project "${PROJECT_ID}" --project-number "${PROJECT_NUMBER}"' "$WF/drift.yml" &&
