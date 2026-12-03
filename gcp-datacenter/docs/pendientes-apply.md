@@ -231,6 +231,7 @@ respaldo, el segundo intento siguió en rojo por la entrada que Cloud Asset no q
 Arreglo integrado a `main` con el PR #18 (`2da03a1`), sin aplicar: solo prod conserva respaldos
 al borrar la instancia, y `destroy-orphans.py` contrasta los respaldos de Cloud SQL con la API
 antes de llamarlos huérfanos (punto 85).
+Verificado el 2026-12-03 con `destroy.yml` (ejecución 47052353779, dev recreado con el código del PR #18 en la 47047810616): todos los trabajos en verde, también la búsqueda de huérfanos. En el intento 1 Cloud Asset todavía listaba la instancia de Cloud SQL de dev; en el intento 2 solo quedaban dos `BackupRun` que la API de Cloud SQL ya no lista, marcados `ATRASADO` sin hacer fallar el trabajo. `gcloud sql backups list` después del destroy: ningún respaldo de dev (solo qa y prod).
 
 **12. Protección de rama, comprobaciones obligatorias y revisores de `common` y `prod`.**
 Qué: que el plan de GitHub del equipo permita proteger `main` con las comprobaciones
@@ -1146,6 +1147,7 @@ intento. Marcador nuevo: `modules/cloud-sql/main.tf:12` (el plan de qa muestra u
 en sitio de `settings.retain_backups_on_delete` de `true` a `false`, sin reemplazo ni reinicio, y
 el de prod no muestra cambios). Dev se destruyó antes del arreglo: su próxima instancia nace con
 `false`.
+Verificado el 2026-12-03 con `destroy.yml` (ejecución 47052353779): destroy de dev en 10.4 min (06:44:28Z a 06:54:52Z) con la búsqueda de huérfanos en verde; cada intento imprime lo que quedaba (punto 11).
 
 **86. Bóveda de Backup and DR en el destroy.**
 Qué: con `enable_backup = true` (ejemplos de dev y qa), la bóveda tiene retención forzada de 30
