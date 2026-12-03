@@ -42,7 +42,7 @@ Las llaves vienen de `kms_key_ids[<env>]` de `1-base`; las cuentas de ejecución
 Las VM del MIG arrancan con `files/mig-startup.sh` (metadato `startup-script`, `compute.tf`): un
 servicio systemd responde 200 en `mig_health_check_path` y `mig_http_port`, para que la
 verificación de salud pase con una imagen que no sirve HTTP, e instala `dnsutils` (`dig`) si hay
-salida por el Cloud NAT. Falta comprobarlo en GCP (punto 161 de `docs/pendientes-apply.md`).
+salida por el Cloud NAT. Falta comprobarlo en GCP (punto 162 de `docs/pendientes-apply.md`).
 
 ### Cuentas de ejecución (`service_accounts.tf`)
 

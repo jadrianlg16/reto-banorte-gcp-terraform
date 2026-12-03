@@ -41,8 +41,8 @@ Contenido:
    puntos 123 a 151; y
    [3.12 Agregados por la re-revisión de seguridad (24 nov 2026)](#312-agregados-por-la-re-revisión-de-seguridad-24-nov-2026),
    puntos 152 a 159; y
-   [3.13 Agregados por los arreglos del 3 dic 2026 (PR #18)](#313-agregados-por-los-arreglos-del-3-dic-2026-pr-18),
-   puntos 160 y 161.
+   [3.13 Agregados el 3 dic 2026 (PR #18 y prueba de DNS)](#313-agregados-el-3-dic-2026-pr-18-y-prueba-de-dns),
+   puntos 160 a 162.
 4. [Marcadores `VERIFICAR-EN-APPLY` del código](#4-marcadores-verificar-en-apply-del-código),
    por etapa y módulo.
 5. [Alcance no cubierto y limitaciones conocidas](#5-alcance-no-cubierto-y-limitaciones-conocidas).
@@ -149,12 +149,14 @@ Que on-premises reciba y alcance los /16 de los spokes no se probó.
 Qué: que on-premises reciba el anuncio de `35.199.192.0/19` y responda a las consultas que el
 hub le reenvía para `onprem_dns_domain`; y que on-premises resuelva las zonas de GCP por las IP
 de `dns_inbound_forwarder_ips`.
-Dónde: `stages/2-networks/dns.tf:12`, `modules/dns/main.tf:92`.
+Dónde: `stages/2-networks/dns.tf:22`, `modules/dns/main.tf:92`.
 Si falla: en modo simulado ya hay camino: la política de firewall de red de `onprem-sim` admite
 el DNS que llega desde `35.199.192.0/19` (`stages/2-networks/firewall.tf:42`), y desde el 24 nov
 2026 la VM DNS con la IP de `onprem_dns_servers` es código opcional (`onprem_dns_vm = true`,
-`stages/2-networks/onprem_dns.tf`; puntos 36 y 129). Con on-premises real, revisar el anuncio y
-el firewall del lado on-premises (propuesta). El DNS entrante en la VPC hub es el punto 112.
+`stages/2-networks/onprem_dns.tf`; puntos 36 y 129). Con la VM DNS, el hub ya no reenvía por
+la VPN: usa una zona de peering hacia `onprem-sim` (punto 160). Con on-premises real, revisar el
+anuncio y el firewall del lado on-premises (propuesta). El DNS entrante en la VPC hub es el
+punto 112.
 
 **8. Rango del plano de control de GKE.**
 Qué: si el clúster se crea con Private Service Connect, `gke_master` (`10.X.38.0/28`) queda
@@ -510,9 +512,13 @@ entrar además DNS (TCP y UDP 53) e ICMP desde los /16 de `spoke_supernets`, los
 hub anuncia por BGP (regla `allow-spokes-dns-icmp`, `stages/2-networks/firewall.tf:83`), y el
 marcador de `firewall.tf:42` pide también que una VM de un spoke llegue a la VM DNS por IP
 privada (ping, TCP y UDP 53) y que las Connectivity Tests hacia ella den `REACHABLE` (punto 50).
-Dónde: `stages/2-networks/firewall.tf:42`, `stages/2-networks/dns.tf:12`,
-`stages/2-networks/onprem_dns.tf:18`; punto 7.
+Dónde: `stages/2-networks/firewall.tf:42`, `stages/2-networks/dns.tf:22`,
+`stages/2-networks/onprem_dns.tf:26`; punto 7.
 Si falla: revisar la regla de DNS de la política de `onprem-sim` y los anuncios de BGP.
+Falló el 2026-12-03 con `dig dns.onprem.eq2.internal` desde la VM del MIG de prod: SERVFAIL;
+`dig @192.168.0.10` sí respondía. Detalle, causa y arreglo en el punto 160: el camino de este
+punto (zona de reenvío del hub → VPN → VM) no lo admite Cloud DNS, y con la VM DNS el código
+ya no lo usa.
 Verificado el 2026-12-03 con dos Connectivity Tests de la VM del MIG de prod a la VM DNS (`gcloud network-management connectivity-tests create ... --protocol=UDP|TCP --destination-port=53`): `REACHABLE` en las dos, por túnel y gateway de VPN hasta "packet delivered to instance"; y con `dig @192.168.0.10 dns.<onprem_dns_domain>` desde esa VM por IAP: `NOERROR` con la IP de la VM. El camino de red y la regla `allow-spokes-dns-icmp` funcionan. La resolución por Cloud DNS (zona de peering → zona de reenvío del hub) se registra aparte.
 
 **37. Dos VPN y su preferencia (ADR 0022).**
@@ -961,7 +967,7 @@ Qué: que `google_dns_policy.onprem_sim` se adjunte a la VPC `onprem-sim` sin ch
 política del hub (cada red admite una sola), que `DNS_LOGGING_DISABLED` no marque ninguna red
 (hub, spokes y `onprem-sim`) y que la VM DNS de `onprem-sim` siga resolviendo igual
 (HYPOTHESIS: una política solo con registro no cambia la resolución).
-Dónde: `stages/2-networks/dns.tf:43`.
+Dónde: `stages/2-networks/dns.tf:100`.
 Si falla: sin indicación en el código; con `simulate_onprem = false` la política no existe.
 
 **62. Flow logs al 100 % en prod, hub y `onprem-sim` (CIS 3.10).**
@@ -1668,9 +1674,10 @@ Verificado el 2026-12-03 con `apply.yml` (ejecución 47047810616): el apply del 
 Qué: con `onprem_dns_vm = true` (exige `simulate_onprem`): que la imagen `debian-12` traiga
 `python3` y `systemd`, que el servicio `onprem-dns` arranque (`systemctl status onprem-dns` por
 SSH con IAP) y que desde una VM de un spoke `dig dns.<onprem_dns_domain>` devuelva la IP de la VM
-por zona de peering → zona de reenvío → VPN → `onprem-sim`. Orden: `0-bootstrap` → `1-base` →
-hub. Ver también puntos 7 y 36.
-Dónde: `stages/2-networks/onprem_dns.tf:18`; `stages/2-networks/dns.tf:12`;
+por zona de peering del spoke → zona de peering del hub → zona de reenvío de `onprem-sim`
+(desde el 2026-12-03; antes, zona de reenvío del hub → VPN, que falló: punto 160). Orden:
+`0-bootstrap` → `1-base` → hub. Ver también puntos 7 y 36.
+Dónde: `stages/2-networks/onprem_dns.tf:26`; `stages/2-networks/dns.tf:22`;
 `stages/2-networks/firewall.tf:42`.
 Si falla: sin indicación en el código. Revisar el arranque en la salida del puerto serie (punto
 130). Si falta un paso del orden, el apply del hub falla al crear la VM (falla cerrado, README
@@ -1681,7 +1688,7 @@ Verificado el 2026-12-03 con `gcloud compute instances get-serial-port-output` d
 Qué: que los registros del arranque lleguen a Cloud Logging. `onprem-sim` no tiene ruta a las
 API de Google, así que quizá solo queden en la salida del puerto serie 1
 (`gcloud compute instances get-serial-port-output`).
-Dónde: `stages/2-networks/onprem_dns.tf:22`.
+Dónde: `stages/2-networks/onprem_dns.tf:30`.
 Si falla: leer la salida del puerto serie 1 (lo sugiere el código).
 Verificado el 2026-12-03 con `gcloud compute instances get-serial-port-output`: los registros del arranque y del servicio `onprem-dns` están en la salida del puerto serie 1.
 
@@ -2085,16 +2092,79 @@ Si falla: sin indicación en el código. Si la API rechaza el valor, la bóveda 
 otro valor de `access_restriction` antes de volver a aplicar, sabiendo que después ya no se
 puede cambiar (propuesta).
 
-## 3.13 Agregados por los arreglos del 3 dic 2026 (PR #18)
+## 3.13 Agregados el 3 dic 2026 (PR #18 y prueba de DNS)
 
 El PR #18 (merge `2da03a1` en `main`) integró arreglos que ninguna ejecución ha aplicado todavía.
 Los cambios que tocan puntos existentes, con sus marcadores, están en ellos: 24 (réplica
 promovida con `dr_active`), 28 (cuentas en tandas), 36 y 50 (VM DNS desde los spokes y prueba de
 humo), 85 (respaldos solo en prod y contraste con la API de Cloud SQL) y 116 (nombre de la
-instancia, sin marcador). Estos dos son los marcadores nuevos que no tenían punto. Todo es
+instancia, sin marcador). Los puntos 161 y 162 son los dos marcadores nuevos del PR #18 que no tenían punto; el 160 es la prueba de DNS del 3 dic. Todo es
 HYPOTHESIS hasta su primera ejecución en GCP.
 
-**160. GKE sin Google Groups for RBAC.**
+**160. Dominio on-premises con la VM DNS: zona de peering del hub hacia `onprem-sim`.**
+Falló el 2026-12-03 con `dig dns.onprem.eq2.internal` desde la VM del MIG de prod: SERVFAIL;
+`dig @192.168.0.10` sí respondía. Era con `onprem_dns_vm = true` y la zona de reenvío del hub
+hacia la VM por la VPN (diseño de los puntos 36 y 129). SERVFAIL siempre, por UDP y por TCP,
+también para nombres que no existen; el camino de red y la regla `allow-spokes-dns-icmp`
+funcionaban (respondía `dig @192.168.0.10`). Una Connectivity Test de `35.199.192.10` (red
+hub) a `192.168.0.10:53` UDP dio `REACHABLE`, y la de vuelta (VM DNS → `35.199.192.10`)
+terminó en `DELIVER: packet delivered to Google service`, sin pasar por la VPN.
+Causa, con fuente oficial
+([zones-overview](https://docs.cloud.google.com/dns/docs/zones/zones-overview), "Forwarding
+targets and routing methods", nota *Important*, consultada el 2026-12-03): "A Type 1 forwarding target *cannot* be a VM located in another Google Cloud VPC network
+that's connected to a VPC network authorized to query the forwarding zone. It doesn't matter
+*how* the two VPC networks are connected—either using VPC Network Peering or Cloud VPN."
+La VM DNS es un destino de tipo 1 en otra VPC (`onprem-sim`) unida a la VPC hub por la VPN.
+Además ([best-practices](https://docs.cloud.google.com/dns/docs/best-practices)): "Google
+Cloud accepts responses from your DNS servers only if they're routed to the VPC network from
+which the query originated"; la respuesta de la VM salía a Google por el camino especial de
+`onprem-sim`, no por la VPN hacia el hub, como mostró la segunda Connectivity Test.
+Arreglo en el código (2026-12-03, rama `fix/dns-onprem-sim`), la vía que da la misma nota:
+"If you have a forwarding target in a second VPC network, create a forwarding zone and
+authorize that zone for the second network, and then create a peering zone in the first VPC
+network." Con `onprem_dns_vm = true`, el hub ya no tiene zona de reenvío del dominio: tiene
+una zona de peering `<prefix>-common-net-dns-onprem` hacia la VPC `onprem-sim`
+(`module.dns_onprem_peering`), y `onprem-sim` tiene la zona de reenvío
+`<prefix>-common-net-dns-onprem-sim` hacia `onprem_dns_servers` con `forwarding_path =
+private` (tipo 1, misma VPC). Las zonas de peering de los spokes (hacia el hub) no cambian;
+la cadena spoke → hub → `onprem-sim` son tres VPC, el máximo del peering DNS transitivo (misma
+página, "DNS peering limitations and key points"). Sin la VM DNS (on-premises real o
+simulado sin VM) todo queda como antes: reenvío del hub por la VPN (tipo 2).
+Qué verificar: (1) que el plan del hub con `onprem_dns_vm = true` sobre el estado actual borre
+`module.dns.google_dns_managed_zone.this["onprem"]` y cree
+`module.dns.google_dns_managed_zone.this["onprem-sim"]` y
+`module.dns_onprem_peering[0].google_dns_managed_zone.this["onprem"]`, y que el apply no
+choque por el nombre ni por el origen repetido en la VPC hub (el `depends_on` ordena borrar
+antes de crear; ver "Por qué otra instancia" abajo); (2) que desde la VM del MIG de prod
+`dig dns.<onprem_dns_domain>` dé NOERROR con la IP de la VM, y un nombre que no existe,
+NXDOMAIN; (3) que la respuesta de la VM vuelva por el camino especial de Cloud DNS de
+`onprem-sim` aunque esa VPC aprende `35.199.192.0/19` por BGP desde el hub (HYPOTHESIS; la
+Connectivity Test de vuelta del 2026-12-03 apunta a que sí).
+Por qué otra instancia del módulo y no cambiar el tipo de la zona del hub: en el proveedor de
+la raíz (`hashicorp/google` 6.50.0, `.terraform.lock.hcl`), `forwarding_config` y
+`peering_config` de `google_dns_managed_zone` no son `ForceNew` (solo `name`, `dns_name`,
+`visibility` y `project` lo son; `resource_dns_managed_zone.go` de la etiqueta `v6.50.0`): el
+cambio de tipo sería una actualización en el lugar con `PUT`, y no se encontró fuente oficial
+de que la API de Cloud DNS acepte cambiar una zona de reenvío a una de peering (HYPOTHESIS en
+cualquier sentido). Dos zonas a la vez no sirven: "Two private zones that have been
+authorized to be accessible from the same VPC network cannot have identical origins unless
+one zone is a subdomain of the other" (zones-overview, "Overlapping zones"). Con
+`depends_on = [module.dns]`, Terraform borra la zona vieja antes de crear la nueva y, al
+volver a `onprem_dns_vm = false`, borra la de peering antes de recrear la de reenvío.
+Comprobado el 2026-12-03 con Terraform 1.16.5 y `terraform_data` con aprovisionadores que
+escriben la hora (dos módulos, el segundo con `count` y `depends_on` al primero): con
+`depends_on`, la creación del segundo empezó después de terminar el borrado del primero, en
+los dos sentidos; sin `depends_on`, la creación corrió antes del borrado.
+Dónde: `stages/2-networks/dns.tf:22` (marcador), `module.dns` y `module.dns_onprem_peering`
+en `stages/2-networks/dns.tf`; prueba `hub_con_vm_dns` de
+`stages/2-networks/tests/2-networks.tftest.hcl`.
+Si falla: si el apply choca con la zona vieja (nombre u origen), volver a lanzar `apply.yml`
+cuando la zona vieja ya no exista (propuesta). Si la resolución sigue en SERVFAIL, revisar
+con `gcloud dns managed-zones describe` que la zona del hub sea de peering hacia
+`onprem-sim` y la de `onprem-sim` de reenvío privado hacia la VM, y el registro de
+consultas de las dos políticas (propuesta).
+
+**161. GKE sin Google Groups for RBAC.**
 Qué: desde el PR #18 `gke_authenticator_security_group` es opcional (antes, obligatorio con
 `enable_gke`) y el módulo omite `authenticator_groups_config` cuando es null. Verificar que el
 clúster se cree así en el proyecto sin organización y que el segundo plan no muestre cambios en
@@ -2111,7 +2181,7 @@ Si falla: sin indicación en el código. Para activar Google Groups for RBAC des
 proyecto con Google Workspace o Cloud Identity, el código cita
 `gcloud container clusters update --security-group` (página "Configure Google Groups for RBAC").
 
-**161. Guion de arranque del MIG.**
+**162. Guion de arranque del MIG.**
 Qué: con `enable_mig = true`, que cada VM del MIG quede `HEALTHY` en
 `gcloud compute instance-groups managed list-instances` y la autocuración no la recree. Según el
 código, la imagen (copia de Debian 12) no sirve HTTP y sin guion la verificación de salud falla
@@ -2224,12 +2294,12 @@ malas: 0; marcadores sin fila: 0". Ninguna fila nueva está verificada.
 
 | Archivo:línea | Qué verificar | Si falla |
 |---|---|---|
-| `dns.tf:12` | Resolución de `onprem_dns_domain` desde un spoke con la VM DNS de `onprem-sim` (puntos 7, 36 y 129) | Ver punto 36 |
-| `dns.tf:43` | Registro de Cloud DNS en la VPC `onprem-sim` y detector `DNS_LOGGING_DISABLED` (punto 61) | Ver punto 61 |
+| `dns.tf:22` | Resolución de `onprem_dns_domain` desde un spoke con la VM DNS de `onprem-sim`: zona de peering del hub → zona de reenvío de `onprem-sim` (puntos 7, 36, 129 y 160). Falló el 2026-12-03 con el diseño anterior (reenvío del hub por la VPN) | Ver punto 160 |
+| `dns.tf:100` | Registro de Cloud DNS en la VPC `onprem-sim` y detector `DNS_LOGGING_DISABLED` (punto 61) | Ver punto 61 |
 | `firewall.tf:22` | VPN, BGP y DNS entrante con la denegación de la política de la VPC hub (punto 112) | Regla `allow` desde `onprem_cidrs`, TCP y UDP 53 (lo dice el código) |
-| `firewall.tf:42` | La VM DNS de `onprem-sim` responde a un spoke y la respuesta vuelve por la ruta anunciada (puntos 36 y 129); desde el PR #18, con `onprem_dns_vm`, una VM de un spoke llega a la VM DNS por IP privada (ping, TCP y UDP 53) y las Connectivity Tests hacia ella dan `REACHABLE` (puntos 36 y 50) | Ver punto 36 |
-| `onprem_dns.tf:18` | VM DNS: `python3` y `systemd` en `debian-12`, servicio `onprem-dns` y `dig` desde un spoke (punto 129) | Ver punto 129 |
-| `onprem_dns.tf:22` | Registros del arranque en Cloud Logging o solo en el puerto serie (punto 130) | Leer el puerto serie 1 (lo sugiere el código) |
+| `firewall.tf:42` | La VM DNS de `onprem-sim` responde a un spoke y la respuesta vuelve por el camino especial de Cloud DNS de `onprem-sim` (puntos 36, 129 y 160); con `onprem_dns_vm`, una VM de un spoke llega a la VM DNS por IP privada (ping, TCP y UDP 53) y las Connectivity Tests hacia ella dan `REACHABLE` (puntos 36 y 50) | Ver puntos 36 y 160 |
+| `onprem_dns.tf:26` | VM DNS: `python3` y `systemd` en `debian-12`, servicio `onprem-dns` y `dig` desde un spoke (punto 129) | Ver punto 129 |
+| `onprem_dns.tf:30` | Registros del arranque en Cloud Logging o solo en el puerto serie (punto 130) | Leer el puerto serie 1 (lo sugiere el código) |
 | `vpn.tf:98` | Con `simulate_onprem = false`, el plan con `tf-read` falla por la denegación (punto 151) | Limitación conocida (§5) |
 | `vpn.tf:140` | Anuncios de las dos VPN, preferencia por la primaria y paso a la de DR (punto 37) | Ver punto 37 |
 
@@ -2245,7 +2315,7 @@ malas: 0; marcadores sin fila: 0". Ninguna fila nueva está verificada.
 
 | Archivo:línea | Qué verificar | Si falla |
 |---|---|---|
-| `compute.tf:57` (x3) | Con `enable_mig`, la VM del MIG queda `HEALTHY` (`gcloud compute instance-groups managed list-instances`) con el guion de arranque `files/mig-startup.sh`, y `dig` existe después del arranque (punto 161) | Ver punto 161 |
+| `compute.tf:57` (x3) | Con `enable_mig`, la VM del MIG queda `HEALTHY` (`gcloud compute instance-groups managed list-instances`) con el guion de arranque `files/mig-startup.sh`, y `dig` existe después del arranque (punto 162) | Ver punto 162 |
 | `load_balancing.tf:98` (x3) | Que el mismo grupo de instancias y el mismo NEG sin servidor sirvan a la vez al balanceador externo y al interno | Sin indicación |
 | `load_balancing.tf:193` (x3) | El certificado administrado se activa cuando los registros A de `domain_names` apuntan a `lb_ip_address`. Verificado el 2026-12-02 en dev y prod con nombres de sslip.io (`apply.yml` 46971274044 y `gcloud compute ssl-certificates list`): `ACTIVE` el de dev a las 15:20 y los dos hacia las 15:27, hora local; qa no tiene balanceador | Crear los registros en la zona pública (fuera del repositorio) |
 | `load_balancing.tf:234` (x3) | Registros de `internal_lb_dns_authorization_records_by_region` y certificado interno de DR `ACTIVE` sin balanceador (punto 54) | Ver punto 54 |
@@ -2287,8 +2357,8 @@ malas: 0; marcadores sin fila: 0". Ninguna fila nueva está verificada.
 | `firewall/main.tf:25` | Etiquetas seguras con padre proyecto sin organización y formato de `purpose_data` (punto 110) | Ver punto 110 |
 | `gke/main.tf:47` | Plano de control con Private Service Connect (punto 8) | Ver punto 8 |
 | `gke/main.tf:59` | Endpoint privado alcanzable desde la VPC del spoke y los rangos autorizados (el peering del plano de control no es transitivo) | Bastión en el spoke o endpoint por DNS (no construido, README del módulo) |
-| `gke/main.tf:83` | Sin grupo (`authenticator_security_group = null`, PR #18), el clúster se crea sin `authenticator_groups_config` y el segundo plan no muestra cambios en él (punto 160) | Ver punto 160 |
-| `gke/main.tf:149` | La API acepta `security_posture_config` con `mode = BASIC` y `vulnerability_mode = VULNERABILITY_DISABLED` al crear el clúster (punto 160) | Ver punto 160 |
+| `gke/main.tf:83` | Sin grupo (`authenticator_security_group = null`, PR #18), el clúster se crea sin `authenticator_groups_config` y el segundo plan no muestra cambios en él (punto 161) | Ver punto 161 |
+| `gke/main.tf:149` | La API acepta `security_posture_config` con `mode = BASIC` y `vulnerability_mode = VULNERABILITY_DISABLED` al crear el clúster (punto 161) | Ver punto 161 |
 | `gke/main.tf:161` | `node_config` del pool por defecto eliminado sin diferencias en el segundo plan | Ya se ignora en `lifecycle` |
 | `gke/main.tf:263` | Nodos con las etiquetas seguras del spoke: `tagUser` de proyecto del agente (0-bootstrap), `tagHoldAdmin` y `tagUser` sobre el valor (spoke) (puntos 136 y 137) | Ver punto 136 |
 | `gke/main.tf:300` | Con `scheduled_scaling`: plan sin cambios en los pools y el clúster después de un apagado y un encendido (punto 71) | Ver punto 71 |
