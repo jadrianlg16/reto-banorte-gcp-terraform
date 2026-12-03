@@ -40,10 +40,10 @@ module "firewall_hub" {
 # VM DNS, DNS e ICMP desde los spokes (local.onprem_sim_spoke_rules, abajo). Lo demás lo deniega
 # la regla por defecto del módulo.
 # VERIFICAR-EN-APPLY: que la VM DNS de onprem_dns.tf responda a una consulta de un
-# spoke (zona de peering → zona de reenvío del hub → VPN → onprem-sim) y que la respuesta
-# vuelva a 35.199.192.0/19 por la ruta que el hub anuncia por BGP; y, con onprem_dns_vm, que una
-# VM de un spoke llegue a la VM DNS por IP privada (ping, TCP y UDP 53) y que las Connectivity
-# Tests de esa VM a la VM DNS den REACHABLE.
+# spoke (zona de peering del spoke → zona de peering del hub → zona de reenvío de onprem-sim,
+# dns.tf) y que la respuesta vuelva a 35.199.192.0/19 por el camino especial de Cloud DNS de la
+# misma VPC; y, con onprem_dns_vm, que una VM de un spoke llegue a la VM DNS por IP privada
+# (ping, TCP y UDP 53) y que las Connectivity Tests de esa VM a la VM DNS den REACHABLE.
 module "firewall_onprem_sim" {
   source = "../../modules/firewall"
   count  = var.simulate_onprem ? 1 : 0

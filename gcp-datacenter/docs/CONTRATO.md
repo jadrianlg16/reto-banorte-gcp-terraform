@@ -772,7 +772,9 @@ BGP personalizados con el /16 del hub, los /16 de los spokes y 35.199.192.0/19 (
 DNS); dos políticas de firewall de red (ADR 0029 §6): `<prefix>-common-net-fw-hub`, solo con la
 denegación por defecto de la entrada (el hub no tiene cargas, §2.1), y, con
 `simulate_onprem = true`, `<prefix>-common-net-fw-onprem-sim` (DNS desde 35.199.192.0/19 y SSH
-por IAP); DNS: zona de reenvío hacia on-premises y política de servidor entrante; con
+por IAP); DNS: zona de reenvío hacia on-premises (con `onprem_dns_vm = true`, zona de peering
+hacia `onprem-sim` y zona de reenvío en `onprem-sim` hacia la VM DNS) y política de servidor
+entrante; con
 `simulate_onprem = true`, la VPC `onprem-sim` con su gateway y router (y un router más en
 `dr_region` para la VPN de DR) y una política DNS solo con registro de consultas (CIS 2.13)
 (ADR 0006); con `onprem_dns_vm = true` (exige `simulate_onprem` y el mismo valor en

@@ -435,7 +435,7 @@ balanceador interno en `us-east4`. Eso no se estima: es el estado durante un inc
 ### 4.7 Opcional: VM DNS de prueba de onprem-sim
 
 Existe solo con `onprem_dns_vm = true` en `0-bootstrap` y en el hub, junto con
-`simulate_onprem = true` (`stages/2-networks/onprem_dns.tf:43`). Los ejemplos lo dejan comentado
+`simulate_onprem = true` (`stages/2-networks/onprem_dns.tf:51`). Los ejemplos lo dejan comentado
 (`stages/2-networks/terraform.tfvars.example:46`, `stages/0-bootstrap/terraform.tfvars.example:39`),
 así que **no entra en los escenarios A ni B**. Se suma igual a cualquiera de ellos si se enciende
 para la prueba de resolución DNS.

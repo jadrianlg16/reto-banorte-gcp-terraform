@@ -1,7 +1,15 @@
 # VM DNS de prueba de onprem-sim (solo con onprem_dns_vm = true, que exige simulate_onprem): el
-# servidor DNS "de on-premises" que espera la zona de reenvío del hub (dns.tf) en la primera IP de
-# onprem_dns_servers. Así la prueba de resolución desde un entorno no necesita recursos creados a
-# mano.
+# servidor DNS "de on-premises" en la primera IP de onprem_dns_servers. Así la prueba de
+# resolución desde un entorno no necesita recursos creados a mano.
+#
+# Camino de una consulta (dns.tf): zona de peering del spoke → VPC hub → zona de peering del hub →
+# VPC onprem-sim → zona de reenvío de onprem-sim → esta VM, sin pasar por la VPN. No sirve una
+# zona de reenvío del hub hacia esta IP por la VPN: "A Type 1 forwarding target cannot be a VM
+# located in another Google Cloud VPC network that's connected to a VPC network authorized to
+# query the forwarding zone. It doesn't matter how the two VPC networks are connected—either
+# using VPC Network Peering or Cloud VPN."
+# (https://docs.cloud.google.com/dns/docs/zones/zones-overview, "Forwarding targets and routing
+# methods"). Falló así el 2026-12-03: SERVFAIL desde prod (pendientes-apply.md, punto 160).
 #
 # - e2-micro, sin IP pública (sin access_config) y solo IPv4, Shielded VM, OS Login, sin llaves SSH
 #   del proyecto ni puerto serie interactivo.
@@ -17,8 +25,8 @@
 #
 # VERIFICAR-EN-APPLY: que la imagen debian-12 traiga python3 y systemd (el servicio onprem-dns
 # arranca: systemctl status onprem-dns por SSH con IAP), y que desde una VM de un spoke
-# `dig dns.<onprem_dns_domain>` devuelva la IP de la VM por zona de peering → zona de reenvío →
-# VPN → onprem-sim.
+# `dig dns.<onprem_dns_domain>` devuelva la IP de la VM por zona de peering del spoke → zona de
+# peering del hub → zona de reenvío de onprem-sim.
 # VERIFICAR-EN-APPLY: que los registros del arranque lleguen a Cloud Logging; onprem-sim no tiene
 # ruta a las API de Google, así que quizá solo queden en la salida del puerto serie 1
 # (gcloud compute instances get-serial-port-output).
@@ -63,7 +71,7 @@ resource "google_compute_instance" "onprem_dns" {
     }
   }
 
-  # Solo IP interna fija (la que espera la zona de reenvío): sin access_config.
+  # Solo IP interna fija (la que espera la zona de reenvío de onprem-sim): sin access_config.
   network_interface {
     subnetwork = module.onprem_sim[0].subnets["onprem_sim"].self_link
     network_ip = local.onprem_dns_vm_ip
