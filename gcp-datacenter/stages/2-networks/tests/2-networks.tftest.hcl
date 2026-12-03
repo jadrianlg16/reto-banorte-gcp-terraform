@@ -30,6 +30,17 @@ override_resource {
   }
 }
 
+# Lo mismo para la VPC onprem-sim: la zona de peering del hub y la de reenvío de onprem-sim
+# (con onprem_dns_vm) usan su ID.
+override_resource {
+  target          = module.onprem_sim[0].google_compute_network.this
+  override_during = plan
+  values = {
+    id        = "projects/example-landing-zone/global/networks/bnt-common-net-onprem-sim"
+    self_link = "https://www.googleapis.com/compute/v1/projects/example-landing-zone/global/networks/bnt-common-net-onprem-sim"
+  }
+}
+
 # Los mismos valores que terraform.tfvars.example.
 variables {
   project_id = "example-landing-zone"
@@ -244,6 +255,17 @@ run "hub_con_onprem_simulado" {
     error_message = "La zona de reenvío debe apuntar a onprem_dns_servers y estar adjunta a la VPC hub."
   }
 
+  # Sin la VM DNS todo queda como antes del 2026-12-03: una sola zona del dominio on-premises,
+  # de reenvío desde el hub por la VPN (destino de tipo 2), sin zona de peering del hub ni zona
+  # de reenvío en onprem-sim.
+  assert {
+    condition = (
+      toset(keys(module.dns.zones)) == toset(["onprem"]) &&
+      length(module.dns_onprem_peering) == 0
+    )
+    error_message = "Sin onprem_dns_vm, el hub solo tiene la zona de reenvío onprem (sin zona de peering ni zona en onprem-sim)."
+  }
+
   # CIS 2.13: la VPC onprem-sim también registra sus consultas DNS (política propia, sin
   # reenvío entrante).
   assert {
@@ -361,6 +383,47 @@ run "hub_con_vm_dns" {
       for c in module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].src_ip_ranges : contains(output.bgp_advertised_ranges, c)
     ])
     error_message = "Cada origen de allow-spokes-dns-icmp debe estar entre los rangos que el hub anuncia por BGP (si no, la respuesta de la VM DNS no vuelve)."
+  }
+
+  # Un destino de tipo 1 (la VM) no puede estar en otra VPC unida por la VPN (zones-overview,
+  # "Forwarding targets and routing methods"): el hub pasa a una zona de peering hacia
+  # onprem-sim, con el mismo nombre que tenía la de reenvío.
+  assert {
+    condition = (
+      length(module.dns_onprem_peering) == 1 &&
+      module.dns_onprem_peering[0].zone_names["onprem"] == "bnt-common-net-dns-onprem" &&
+      module.dns_onprem_peering[0].zones["onprem"].dns_name == "corp.example.com." &&
+      module.dns_onprem_peering[0].zones["onprem"].peer_network == "projects/example-landing-zone/global/networks/bnt-common-net-onprem-sim" &&
+      jsonencode(module.dns_onprem_peering[0].zones["onprem"].networks) == jsonencode(["projects/example-landing-zone/global/networks/bnt-common-net-hub"]) &&
+      length(module.dns_onprem_peering[0].zones["onprem"].forwarding_targets) == 0 &&
+      module.dns_onprem_peering[0].policy_name == null
+    )
+    error_message = "Con onprem_dns_vm, la zona onprem del hub (bnt-common-net-dns-onprem) es de peering hacia onprem-sim, adjunta solo a la VPC hub y sin política propia."
+  }
+
+  # La zona de reenvío vive en onprem-sim, la VPC de la VM (tipo 1), y el hub ya no tiene zona
+  # de reenvío del dominio on-premises. forwarding_path no sale del módulo; la raíz lo fija en
+  # "private" (dns.tf).
+  assert {
+    condition = (
+      toset(keys(module.dns.zones)) == toset(["onprem-sim"]) &&
+      module.dns.zone_names["onprem-sim"] == "bnt-common-net-dns-onprem-sim" &&
+      module.dns.zones["onprem-sim"].dns_name == "corp.example.com." &&
+      jsonencode(module.dns.zones["onprem-sim"].networks) == jsonencode(["projects/example-landing-zone/global/networks/bnt-common-net-onprem-sim"]) &&
+      jsonencode(module.dns.zones["onprem-sim"].forwarding_targets) == jsonencode(["192.168.0.10"]) &&
+      module.dns.zones["onprem-sim"].peer_network == null
+    )
+    error_message = "Con onprem_dns_vm, la zona de reenvío del dominio on-premises debe estar autorizada solo para onprem-sim y apuntar a la VM."
+  }
+
+  # La política de servidor del hub y la de registro de onprem-sim no cambian.
+  assert {
+    condition = (
+      module.dns.policy_name == "bnt-common-net-dns-policy" &&
+      google_dns_policy.onprem_sim[0].name == "bnt-common-net-dns-onprem-sim-policy" &&
+      google_dns_policy.onprem_sim[0].enable_inbound_forwarding == false
+    )
+    error_message = "La VM DNS no cambia las políticas de servidor del hub ni de onprem-sim."
   }
 }
 
@@ -487,6 +550,15 @@ run "hub_real_rotacion_por_tunel" {
   assert {
     condition     = length(google_dns_policy.onprem_sim) == 0
     error_message = "Sin onprem-sim no hay política DNS de onprem-sim."
+  }
+
+  assert {
+    condition = (
+      toset(keys(module.dns.zones)) == toset(["onprem"]) &&
+      jsonencode(module.dns.zones["onprem"].forwarding_targets) == jsonencode(["192.168.10.10"]) &&
+      length(module.dns_onprem_peering) == 0
+    )
+    error_message = "Con on-premises real, el hub reenvía el dominio on-premises por la VPN (destino de tipo 2), sin zona de peering."
   }
 
   assert {

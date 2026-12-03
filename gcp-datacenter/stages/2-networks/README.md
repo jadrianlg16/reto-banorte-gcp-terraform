@@ -50,7 +50,12 @@ En el proyecto `project_id` (lo crea una persona; esta raíz no lo crea ni lo bo
     privada (`ping`, `dig @<ip>`, Connectivity Tests). Sin la VM DNS la regla no existe.
 - DNS (módulo `dns`): zona de reenvío de `onprem_dns_domain` hacia `onprem_dns_servers` por la
   VPN (`forwarding_path = private`) y política de servidor con reenvío entrante y registro de
-  consultas sobre la VPC hub. Con `simulate_onprem = true`, otra política
+  consultas sobre la VPC hub. Con `onprem_dns_vm = true`, en lugar de esa zona de reenvío, una
+  zona de peering `<prefix>-common-net-dns-onprem` en la VPC hub hacia la VPC `onprem-sim`
+  (`module.dns_onprem_peering`) y la zona de reenvío `<prefix>-common-net-dns-onprem-sim`,
+  autorizada solo para `onprem-sim`, hacia la VM DNS: Cloud DNS no admite como destino de
+  reenvío una VM de otra VPC unida por la VPN (destino de tipo 1; ver `dns.tf` y el punto 160
+  de `docs/pendientes-apply.md`). Con `simulate_onprem = true`, otra política
   `<prefix>-common-net-dns-onprem-sim-policy` solo con registro de consultas sobre la VPC
   `onprem-sim` (CIS 2.13: el detector revisa cada red).
 - VM DNS de prueba (`onprem_dns.tf`), solo con `onprem_dns_vm = true` (exige
@@ -89,7 +94,11 @@ una de las cuatro reservadas de la subred.
 - **Servidor DNS de on-premises simulado.** Con `onprem_dns_vm = false` (por defecto) la VPC
   `onprem-sim` no tiene servidor DNS en `onprem_dns_servers`: la zona de reenvío queda creada
   pero las consultas a `onprem_dns_domain` no reciben respuesta. Con `onprem_dns_vm = true` la
-  VM DNS de prueba responde, sin pasos a mano. Orden: `0-bootstrap` con `onprem_dns_vm = true`
+  VM DNS de prueba responde, sin pasos a mano; la consulta de un spoke sigue zona de peering del
+  spoke → zona de peering del hub → zona de reenvío de `onprem-sim` → VM, sin cruzar la VPN.
+  Al cambiar `onprem_dns_vm`, el plan borra una zona `<prefix>-common-net-dns-onprem` y crea la
+  otra con el mismo nombre; el `depends_on` de `module.dns_onprem_peering` hace que el borrado
+  vaya primero. Orden: `0-bootstrap` con `onprem_dns_vm = true`
   (le da a esta cuenta `compute.instanceAdmin.v1`), después `1-base` (crea la cuenta de la VM y
   le da a `<prefix>-tf-net` `serviceAccountUser` sobre ella) y al final el hub. Si falta alguno,
   el apply del hub falla al crear la VM (falla cerrado). `VERIFICAR-EN-APPLY` (en
@@ -168,6 +177,7 @@ política de firewall de red global es HYPOTHESIS (`VERIFICAR-EN-APPLY`).
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_dns"></a> [dns](#module\_dns) | ../../modules/dns | n/a |
+| <a name="module_dns_onprem_peering"></a> [dns\_onprem\_peering](#module\_dns\_onprem\_peering) | ../../modules/dns | n/a |
 | <a name="module_firewall_hub"></a> [firewall\_hub](#module\_firewall\_hub) | ../../modules/firewall | n/a |
 | <a name="module_firewall_onprem_sim"></a> [firewall\_onprem\_sim](#module\_firewall\_onprem\_sim) | ../../modules/firewall | n/a |
 | <a name="module_hub"></a> [hub](#module\_hub) | ../../modules/network-hub | n/a |

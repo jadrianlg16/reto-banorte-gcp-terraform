@@ -35,7 +35,7 @@ flowchart LR
 
   onp <-- "BGP · GCP anuncia 10.0.0.0/16, 10.10.0.0/16,<br/>10.20.0.0/16, 10.30.0.0/16 y 35.199.192.0/19" --> hvpn
   onp <-- "BGP · mismos anuncios, menos preferidos" --> hvpndr
-  hdns -. "reenvío por la VPN" .-> onpdns
+  hdns -. "peering DNS a onprem-sim y reenvío en onprem-sim (con la VM DNS)" .-> onpdns
 
   subgraph DEV["2-networks/envs/dev · VPC 10.10.0.0/16"]
     dsub["app · proxy · run · pods · services (us-central1)<br/>*_dr reservadas (enable_dr = false)"]
@@ -115,9 +115,11 @@ flowchart LR
   spoke tiene su zona privada `<env>.empresa.internal.`, adjunta también a la VPC hub para que
   on-premises la resuelva, y una zona de peering hacia el hub para el dominio on-premises. En
   modo simulado, la VM DNS de prueba de `onprem-sim` (`stages/2-networks/onprem_dns.tf`, con
-  `onprem_dns_vm = true` en `0-bootstrap` y en el hub; su cuenta la crea `1-base`) es el
-  servidor al que llega el reenvío: responde `dns.<onprem_dns_domain>` con su IP, la primera de
-  `onprem_dns_servers` (pendientes 128 a 130).
+  `onprem_dns_vm = true` en `0-bootstrap` y en el hub; su cuenta la crea `1-base`) responde
+  `dns.<onprem_dns_domain>` con su IP, la primera de `onprem_dns_servers` (pendientes 128 a
+  130). Con ella el hub no reenvía por la VPN: tiene una zona de peering hacia `onprem-sim`, y
+  la zona de reenvío hacia la VM vive en `onprem-sim` (Cloud DNS no admite como destino una VM
+  de otra VPC unida por la VPN; pendiente 160).
 - **Private Service Access por spoke.** Cloud SQL, Memorystore y Filestore toman IP del rango
   `psa` de su spoke. Esas IP y el plano de control de GKE están detrás de otro peering y no se
   alcanzan desde on-premises.
