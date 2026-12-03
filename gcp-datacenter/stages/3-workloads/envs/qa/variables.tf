@@ -144,7 +144,7 @@ variable "enable_dr" {
 }
 
 variable "dr_active" {
-  description = "Conmutación a DR: crea el cómputo (GKE, MIG, Cloud Run) también en dr_region y apunta los backends de los balanceadores a esa región. Exige enable_dr. La promoción de la réplica de Cloud SQL es un paso del runbook, no de Terraform."
+  description = "Conmutación a DR: crea el cómputo (GKE, MIG, Cloud Run) también en dr_region, apunta los backends de los balanceadores a esa región y declara promovida la réplica de Cloud SQL (promote_replica del módulo cloud-sql): si ya se promovió con gcloud (runbook 04, paso 3) el plan no la reemplaza, y si no, el apply la promueve (no se deshace). Exige enable_dr. Volver a false después de promover propone reemplazar la instancia de DR: primero la reconciliación de la reversión del runbook 04."
   type        = bool
   default     = false
   nullable    = false

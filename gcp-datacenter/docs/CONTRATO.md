@@ -222,6 +222,9 @@ terraform {
 ```
 
 Los módulos declaran solo los proveedores que usan y no contienen bloques `provider`.
+Excepción: `stages/1-base` declara además `hashicorp/time` (`~> 0.13`) para `time_sleep`, que
+separa en tandas la creación de sus cuentas de servicio y evita el límite por minuto de la API
+de IAM (el 429 de la corrida del 2026-12-02).
 Las raíces versionan `.terraform.lock.hcl` generado con
 `terraform providers lock -platform=windows_amd64 -platform=linux_amd64 -platform=darwin_arm64`.
 No usar en el código (`*.tf`) funciones ni atributos que exijan Terraform posterior a 1.9 (por
@@ -1005,7 +1008,7 @@ VPC en `firewall`); ninguno crea proyectos ni carpetas.
 | `cloud-run` | Servicio v2 con salida directa a la VPC | Solo tráfico interno y del balanceador; cuenta de servicio propia; protección contra borrado fija en prod salvo `teardown` | `project_id`, `region`, `image`, `subnet`, `service_account`, `kms_key`, `teardown` | `service_name`, `service_uri`, `subnetwork`, `kms_key`, `deletion_protection` |
 | `storage` | Bucket | CMEK; versionado; reglas de ciclo de vida; acceso uniforme; sin acceso público | `project_id`, `location`, `kms_key`, `lifecycle_rules`, `dual_region` (objeto opcional con turbo replication) | `bucket_name` |
 | `filestore` | Instancia | CMEK; red por PSA | `project_id`, `location`, `tier`, `capacity_gb`, `network`, `kms_key` | `instance_name`, `ip_address` |
-| `cloud-sql` | Instancia, bases, usuarios IAM, réplica | IP privada únicamente; HA regional si prod (validación); PITR; réplica en DR si `enable_dr`; SSL obligatorio; CMEK; autenticación IAM | `project_id`, `region`, `dr_region`, `enable_dr`, `sql_tier`, `database_version`, `network`, `kms_key`, `dr_kms_key`, `iam_users`, `backup_plan_managed` (Backup and DR es dueño del horario y la retención) | `instance_name`, `connection_name`, `private_ip`, `replica_name` |
+| `cloud-sql` | Instancia, bases, usuarios IAM, réplica | IP privada únicamente; HA regional si prod (validación); PITR; réplica en DR si `enable_dr`; SSL obligatorio; CMEK; autenticación IAM | `project_id`, `region`, `dr_region`, `enable_dr`, `sql_tier`, `database_version`, `network`, `kms_key`, `dr_kms_key`, `promote_replica` (réplica promovida en la conmutación, `dr_active`), `iam_users`, `backup_plan_managed` (Backup and DR es dueño del horario y la retención) | `instance_name`, `connection_name`, `private_ip`, `replica_name` |
 | `memorystore` | Instancia de Redis | IP privada; CMEK; HA si prod | `project_id`, `region`, `tier`, `memory_gb`, `network`, `kms_key` | `host`, `port` |
 | `kms` | Llavero y llaves | Rotación de 90 días; `prevent_destroy` en las llaves | `project_id`, `location`, `keys` (map uso → opciones), `rotation_period` | `key_ids` (map), `keyring_id` |
 | `secrets` | Contenedores de secretos e IAM | Nunca recibe valores; CMEK | `project_id`, `names`, `kms_keys`, `accessors` | `secret_ids` (map) |
