@@ -172,7 +172,21 @@ def build_managed(states, aliases=None):
             # El id es projects/<p>; Cloud Asset la nombra projects/<p>/policy (comprobado el
             # 2026-12-02 en el listado del proyecto real).
             raw.add("projects/%s/policy" % project)
+        elif rtype == "google_compute_instance":
+            # El disco de arranque que se crea con la VM (boot_disk sin disco aparte) no está en
+            # el estado como recurso; su nombre viene en boot_disk[0].source (visto el
+            # 2026-12-03: el disco de la VM DNS de onprem-sim salía como no administrado).
+            for disk in attrs.get("boot_disk") or []:
+                if isinstance(disk, dict):
+                    raw.add(normalize(disk.get("source")))
         elif rtype in ("google_compute_region_instance_group_manager", "google_compute_instance_group_manager"):
+            # Compute crea un grupo de instancias con el mismo nombre y ubicación que el MIG
+            # (atributo instance_group; visto el 2026-12-03 en el listado del proyecto real).
+            raw.add(normalize(attrs.get("instance_group")))
+            for key in ("id", "self_link"):
+                ref = normalize(attrs.get(key))
+                if ref and "/instanceGroupManagers/" in ref:
+                    raw.add(ref.replace("/instanceGroupManagers/", "/instanceGroups/"))
             base = attrs.get("base_instance_name")
             if base and project:
                 mig_patterns.append(re.compile(

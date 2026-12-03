@@ -58,8 +58,8 @@ else
 fi
 grep -q '| \*\*No administrados\*\* | 5 |' "$tmp/summary.md"
 check "unmanaged-resources: resumen en Markdown con el conteo" 0 $?
-grep -q '^  permitidos por regla: 4$' "$tmp/out.txt"
-check "unmanaged-resources: la lista de permitidos cubre lo que GCP crea solo (4)" 0 $?
+grep -q '^  permitidos por regla: 5$' "$tmp/out.txt"
+check "unmanaged-resources: la lista de permitidos cubre lo que GCP crea solo (5)" 0 $?
 um --assets "$u/assets.json" "${states[@]}" --state "$u/3-workloads-dev.show.json" \
   --report-only >/dev/null 2>&1
 check "unmanaged-resources: --report-only sale con 0" 0 $?
@@ -67,9 +67,9 @@ check "unmanaged-resources: --report-only sale con 0" 0 $?
 # de los estados, no de la lista de permitidos).
 um --assets "$u/assets.json" "${states[@]}" >"$tmp/out2.txt" 2>&1
 n="$(grep -c '^NO ADMINISTRADO ' "$tmp/out2.txt")"
-# 5 manuales + 8 de 3-workloads: cuenta de servicio, bucket, plantilla, MIG, su VM y su disco,
-# clúster y node pool.
-check "unmanaged-resources: sin un estado, sus recursos salen como no administrados (13)" 13 "$n"
+# 5 manuales + 9 de 3-workloads: cuenta de servicio, bucket, plantilla, MIG, su grupo de
+# instancias, su VM y su disco, clúster y node pool.
+check "unmanaged-resources: sin un estado, sus recursos salen como no administrados (14)" 14 "$n"
 # Listados que no permiten concluir nada: error (2), nunca "0 no administrados" con 0, ni
 # siquiera con --report-only.
 printf '[]' >"$tmp/a-lista-vacia.json"
@@ -169,7 +169,7 @@ um --assets "$tmp/a-imagen-vm.json" "${states[@]}" --state "$u/3-workloads-dev.s
 grep '^NO ADMINISTRADO compute.googleapis.com/Image ' "$tmp/out-imgvm.txt" >"$tmp/got-imgvm.txt"
 [ "$(cat "$tmp/got-imgvm.txt")" = "NO ADMINISTRADO compute.googleapis.com/Image projects/111111111111/global/images/bnt-prod-app-base-v2
 NO ADMINISTRADO compute.googleapis.com/Image projects/111111111111/global/images/imagen-manual" ] &&
-  grep -q '^  permitidos por regla: 5$' "$tmp/out-imgvm.txt"
+  grep -q '^  permitidos por regla: 6$' "$tmp/out-imgvm.txt"
 check "unmanaged-resources: la imagen de VM bnt-prod-app-base-v1 se permite por regla; otra imagen y la v2 salen" 0 $?
 # drift.yml lista el proyecto (no una carpeta) y pasa su ID y su número al script.
 grep -qF -- '--scope="projects/${PROJECT_ID}"' "$WF/drift.yml" &&
