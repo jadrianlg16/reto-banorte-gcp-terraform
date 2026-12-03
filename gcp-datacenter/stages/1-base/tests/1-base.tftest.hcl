@@ -159,6 +159,12 @@ run "plan_con_valores_de_ejemplo" {
     error_message = "Contenedores de secretos <prefix>-<env>-sec-<nombre> solo en los entornos con secretos."
   }
 
+  # El módulo secrets prueba que el valor llega a cada contenedor (secrets.tftest.hcl).
+  assert {
+    condition     = var.secrets_deletion_protection
+    error_message = "Por defecto los contenedores de secretos tienen deletion_protection."
+  }
+
   # --- Imágenes y Binary Authorization ---
   assert {
     condition = alltrue([
@@ -394,6 +400,20 @@ run "dr_environments_con_qa" {
       length([for k in keys(output.kms_key_ids["dev"]) : k if endswith(k, "_dr")]) == 0,
     ])
     error_message = "Con qa en dr_environments, qa tiene llaves de DR y dev no."
+  }
+}
+
+# Primer paso para agregar la réplica de DR a secretos que ya existen (runbook 04).
+run "secretos_sin_proteccion" {
+  command = plan
+
+  variables {
+    secrets_deletion_protection = false
+  }
+
+  assert {
+    condition     = !var.secrets_deletion_protection && toset(keys(module.secrets)) == toset(["dev", "prod"])
+    error_message = "Con secrets_deletion_protection = false, los contenedores siguen en los mismos entornos."
   }
 }
 
