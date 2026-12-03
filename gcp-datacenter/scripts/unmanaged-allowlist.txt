@@ -94,4 +94,5 @@
 # imagen, o una versión nueva, sale como no administrada hasta que se agregue aquí con su motivo.
 # HIPÓTESIS: que Cloud Asset la liste como compute.googleapis.com/Image con
 # projects/<número>/global/images/<nombre> (sin comprobar en el proyecto real).
+^compute\.googleapis\.com/InstanceSettings projects/[0-9]+/zones/[a-z0-9-]+/instanceSettings/InstanceSettings( |$)  # configuración por zona de Compute Engine, una por zona (vista el 2026-12-03 en la zona de la VM DNS; HIPÓTESIS: la crea Google con la primera VM o con OS Login)
 ^compute\.googleapis\.com/Image projects/[0-9]+/global/images/bnt-prod-app-base-v1( |$)  # imagen de VM del MIG de prod copiada de Debian 12 a mano (familia bnt-app-base; plan del 2026-12-02, paso U2)
