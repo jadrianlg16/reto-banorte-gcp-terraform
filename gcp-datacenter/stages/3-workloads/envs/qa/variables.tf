@@ -285,14 +285,10 @@ variable "gke_node_pools" {
 }
 
 variable "gke_authenticator_security_group" {
-  description = "Grupo raíz de Google Groups for RBAC del clúster (gke-security-groups@<dominio>). Obligatorio con enable_gke."
+  description = "Grupo raíz de Google Groups for RBAC del clúster (gke-security-groups@<dominio>). Opcional: null (por defecto) crea el clúster sin Google Groups for RBAC, como en un proyecto sin organización (la función exige Google Workspace o Cloud Identity); si se da, debe tener esa forma."
   type        = string
   default     = null
 
-  validation {
-    condition     = !var.enable_gke || var.gke_authenticator_security_group != null
-    error_message = "enable_gke = true exige gke_authenticator_security_group."
-  }
   validation {
     condition     = var.gke_authenticator_security_group == null || can(regex("^gke-security-groups@[a-z0-9.-]+\\.[a-z]{2,}$", coalesce(var.gke_authenticator_security_group, "x")))
     error_message = "gke_authenticator_security_group debe ser gke-security-groups@<dominio>."

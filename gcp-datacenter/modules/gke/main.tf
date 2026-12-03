@@ -75,8 +75,17 @@ resource "google_container_cluster" "this" {
     }
   }
 
-  authenticator_groups_config {
-    security_group = var.authenticator_security_group
+  # Google Groups for RBAC es opcional al crear el clúster y exige Google Workspace o Cloud
+  # Identity con el grupo gke-security-groups@<dominio> (Google Cloud, "Configure Google Groups
+  # for RBAC", https://docs.cloud.google.com/kubernetes-engine/docs/how-to/google-groups-rbac;
+  # la misma página da gcloud container clusters update --security-group para activarlo
+  # después). Sin grupo (proyecto sin organización) el bloque se omite.
+  # VERIFICAR-EN-APPLY: que sin authenticator_groups_config el segundo plan no muestre cambios en el clúster.
+  dynamic "authenticator_groups_config" {
+    for_each = var.authenticator_security_group == null ? [] : [var.authenticator_security_group]
+    content {
+      security_group = authenticator_groups_config.value
+    }
   }
 
   workload_identity_config {
@@ -131,9 +140,16 @@ resource "google_container_cluster" "this" {
     }
   }
 
+  # Postura de seguridad de Kubernetes (auditoría de configuración) en el nivel básico. El escaneo
+  # de vulnerabilidades del sistema operativo de los contenedores (VULNERABILITY_BASIC) "is
+  # deprecated and is scheduled for shutdown on July 31, 2025" (Google Cloud, "About the security
+  # posture dashboard", https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard,
+  # consultada el 2026-12-02). Pasada esa fecha, pedirlo en un clúster nuevo no aporta y podría
+  # rechazarse (HYPOTHESIS: la página no dice qué hace la API), así que queda apagado.
+  # VERIFICAR-EN-APPLY: que la API acepte mode BASIC con VULNERABILITY_DISABLED al crear el clúster.
   security_posture_config {
     mode               = "BASIC"
-    vulnerability_mode = "VULNERABILITY_BASIC"
+    vulnerability_mode = "VULNERABILITY_DISABLED"
   }
 
   # El pool por defecto se elimina en cuanto se crea el clúster; los pools reales son
@@ -143,10 +159,15 @@ resource "google_container_cluster" "this" {
   initial_node_count       = 1
 
   # VERIFICAR-EN-APPLY: que node_config del pool por defecto (ya eliminado) no produzca diferencias en el segundo plan; por eso se ignora en lifecycle.
+  # Disco chico: el pool por defecto vive solo mientras se crea el clúster, pero con el tamaño del
+  # proveedor (100 GB pd-balanced por nodo, un nodo por zona en un clúster regional) ocuparía
+  # 300 GB de los 500 de SSD_TOTAL_GB por región de un proyecto nuevo (docs/pendientes-apply.md,
+  # cuotas verificadas el 2026-12-01), junto con los discos del MIG.
   node_config {
     service_account   = var.node_service_account
     oauth_scopes      = local.oauth_scopes
     image_type        = "COS_CONTAINERD"
+    disk_size_gb      = 20
     boot_disk_kms_key = var.kms_key
     metadata          = local.node_metadata
 

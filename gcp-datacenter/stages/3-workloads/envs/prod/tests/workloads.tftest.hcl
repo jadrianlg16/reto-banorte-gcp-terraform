@@ -1177,6 +1177,71 @@ run "gke_dr_sin_enlace_del_cluster_de_dr" {
   }
 }
 
+# Proyecto sin organización (sin Google Workspace ni Cloud Identity): GKE se enciende sin
+# Google Groups for RBAC (gke_authenticator_security_group = null) y con el pool mínimo de la
+# prueba gratuita (un nodo e2-standard-2 por zona). El módulo omite authenticator_groups_config
+# (lo comprueba la prueba del módulo gke).
+run "gke_sin_grupo_de_rbac" {
+  command = plan
+
+  variables {
+    gke_authenticator_security_group = null
+    gke_node_pools = {
+      general = {
+        machine_type   = "e2-standard-2"
+        min_node_count = 1
+        max_node_count = 1
+        disk_size_gb   = 30
+      }
+    }
+  }
+
+  assert {
+    condition     = output.gke_cluster_names == { "us-central1" = "bnt-prod-app-gke" }
+    error_message = "Sin grupo de Google Groups for RBAC el clúster primario se planea igual."
+  }
+  assert {
+    condition = (
+      module.gke["primary"].node_pools["general"].name == "bnt-prod-app-np-general" &&
+      module.gke["primary"].node_pools["general"].min_node_count == 1 &&
+      module.gke["primary"].node_pools["general"].max_node_count == 1
+    )
+    error_message = "El pool mínimo (1 nodo por zona) llega al módulo gke."
+  }
+}
+
+# Lo mismo con la conmutación a DR (dr_active): los dos clústeres, sin grupo.
+run "gke_sin_grupo_de_rbac_con_conmutacion" {
+  command = plan
+
+  variables {
+    dr_active                        = true
+    enable_mig                       = false
+    enable_cloud_run                 = false
+    enable_internal_lb               = false
+    lb_backend_paths                 = {}
+    gke_authenticator_security_group = null
+    gke_lb_negs = {
+      primary = ["projects/example-lz/zones/us-central1-a/networkEndpointGroups/k8s1-web"]
+    }
+  }
+
+  assert {
+    condition     = output.gke_cluster_names == { "us-central1" = "bnt-prod-app-gke", "us-east4" = "bnt-prod-app-gke-dr" }
+    error_message = "Con dr_active y sin grupo se planean el clúster primario y el de DR."
+  }
+}
+
+run "rechaza_grupo_de_rbac_mal_formado" {
+  command = plan
+
+  variables {
+    gke_authenticator_security_group = "rbac@example.com"
+  }
+
+  expect_failures = [var.gke_authenticator_security_group]
+}
+
 # Un puerto dentro de un rango de lb_backend_ports del spoke está cubierto.
 run "puerto_de_backend_dentro_de_un_rango" {
   command = plan
