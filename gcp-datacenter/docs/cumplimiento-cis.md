@@ -122,7 +122,7 @@ organización, no se cumplen.
 | 2.13 | 2.12 · `DNS_LOGGING_DISABLED` | Registro de Cloud DNS en todas las VPC | `google_dns_policy.this` (`modules/dns/main.tf`) con `enable_logging = true` en el hub (`stages/2-networks/dns.tf`) y en cada spoke (`stages/2-networks/envs/*/dns.tf`); `google_dns_policy.onprem_sim` (`stages/2-networks/dns.tf`) con registro en la VPC `onprem-sim` cuando `simulate_onprem = true`. Pendiente 61. | **Código** |
 | 2.14 | 2.13 · `CLOUD_ASSET_API_DISABLED` | Cloud Asset Inventory habilitado | `cloudasset.googleapis.com` en `local.apis` de `stages/0-bootstrap/main.tf`, en el proyecto único. `drift.yml` y la búsqueda de huérfanos la usan con `tf-read` (pendiente 60). | **Código** |
 | 2.15 | 2.14 · `ACCESS_TRANSPARENCY_DISABLED` | Access Transparency | Fuera de Terraform; se configura en la organización. Runbook 01, punto D: comprobarla en IAM & Admin > IAM > Settings y guardar la captura. | **Solo con organización** |
-| 2.16 | 2.15 · — | Access Approval | Runbook 01, punto E: inscribir la organización en la consola (requiere 2.15), avisos al grupo `security_admins`. | **Solo con organización** |
+| 2.16 | 2.15 · — | Access Approval | Runbook 01, punto E: inscribir la organización en la consola (requiere 2.15), avisos al grupo `security_admins`. Prowler lo marca con severidad alta; registrado en el ADR 0027 desde el 2026-12-03 ([`escaneo-cis-prowler.md`](escaneo-cis-prowler.md)). | **Solo con organización** |
 | 2.17 | 2.16 · `LOAD_BALANCER_LOGGING_DISABLED` | Registro del balanceador HTTP(S) | `log_config { enable = true }` en `google_compute_backend_service.this` y `google_compute_region_backend_service.this` (`modules/load-balancer/main.tf`); `log_sample_rate` debe ser mayor que 0 (validación en `variables.tf`). | **Código** |
 
 ### 3. Networking
@@ -156,7 +156,7 @@ organización, no se cumplen.
 | 4.8 | 4.8 · `SHIELDED_VM_DISABLED` | Shielded VM | `shielded_instance_config` con arranque seguro, vTPM e integridad en el MIG y en la VM DNS opcional; `enable_shielded_nodes = true` y arranque seguro en GKE; Conftest `policies/shielded_vm.rego`. Con organización, además `compute.requireShieldedVm`. | **Código** |
 | 4.9 | 4.9 · `PUBLIC_IP_ADDRESS` | Sin IP pública | MIG sin `access_config` y con `stack_type = "IPV4_ONLY"`; la VM DNS opcional igual (`stages/2-networks/onprem_dns.tf`); GKE con `enable_private_nodes = true`; Conftest `policies/compute_public_ip.rego`. Con organización, además `compute.vmExternalIpAccess` (`deny_all`). | **Código** |
 | 4.10 | 4.10 · — | App Engine solo con HTTPS | No hay App Engine. | **No aplica** |
-| 4.11 | 4.11 · `CONFIDENTIAL_COMPUTING_DISABLED` | Confidential Computing | Ningún `confidential_instance_config` (MIG) ni `confidential_nodes` (GKE); los ejemplos usan `e2-*`. Desviación aceptada en el ADR 0027. | **Desviación** |
+| 4.11 | 4.11 · `CONFIDENTIAL_COMPUTING_DISABLED` | Confidential Computing | Ningún `confidential_instance_config` (MIG) ni `confidential_nodes` (GKE); los ejemplos usan `e2-*` y la VM DNS opcional de `onprem-sim` es `e2-micro` (`stages/2-networks/onprem_dns.tf`). Desviación aceptada en el ADR 0027. | **Desviación** |
 | 4.12 | 4.12 · — | Actualizaciones de SO al día | GKE: `auto_upgrade = true` e imagen COS (`modules/gke/main.tf`). MIG: sin VM Manager ni `google_os_config_patch_deployment`; depende de la imagen `mig_image`. La VM DNS opcional de `onprem-sim` (`debian-12`, sin ruta a internet) tampoco se actualiza. Desviación aceptada en el ADR 0027. | **Desviación** (parcial) |
 
 ### 5. Storage
@@ -364,6 +364,16 @@ Hallazgos probables de SHA fuera del marco CIS v3.0 (HYPOTHESIS):
   `serviceAccountAdmin`.
 
 ## 6. Verificación después del primer apply
+
+**Sustituto de SCC (2026-12-03).** SCC no se puede activar: Google pide que el proyecto esté
+asociado a una organización ([activación por
+proyecto](https://docs.cloud.google.com/security-command-center/docs/activate-scc-for-a-project),
+"Project requirements") y el proyecto no tiene. La evaluación se hizo con un escaneo CIS v3.0
+de Prowler sobre el proyecto desplegado (más checkov sobre el código en cada PR):
+[`escaneo-cis-prowler.md`](escaneo-cis-prowler.md) trae el comando, los conteos, la
+clasificación de cada FAIL contra el [ADR 0027](adr/0027-desviaciones-aceptadas-del-cis.md) y
+cómo repetirlo. Los pasos 1 a 3 de abajo quedan para un proyecto con organización; la evidencia
+del paso 4 sigue valiendo.
 
 1. **Activar SCC** a mano en el proyecto antes de `1-base`: pendiente 2 (runbook 01) y pendiente
    23. Que se pueda activar en un proyecto sin organización es HYPOTHESIS (ADR 0029 §7). Con
