@@ -279,6 +279,10 @@ run "replica_sin_promover" {
     condition     = var.promote_replica == false
     error_message = "promote_replica vale false por defecto."
   }
+  assert {
+    condition     = length(google_sql_database_instance.replica["dr"].settings[0].maintenance_window) == 0
+    error_message = "La réplica no declara ventana de mantenimiento (la API la rechaza en réplicas)."
+  }
 }
 
 # Conmutación a DR (punto 24, runbook 04 paso 5): la réplica ya promovida con gcloud (o que el
@@ -318,6 +322,10 @@ run "replica_promovida_no_se_reemplaza" {
       google_sql_database_instance.replica["dr"].settings[0].backup_configuration[0].backup_retention_settings[0].retained_backups == 30
     )
     error_message = "La instancia promovida tiene respaldos y PITR como la primaria."
+  }
+  assert {
+    condition     = google_sql_database_instance.replica["dr"].settings[0].maintenance_window[0].day == google_sql_database_instance.this.settings[0].maintenance_window[0].day
+    error_message = "La instancia promovida tiene la ventana de mantenimiento de la primaria."
   }
   assert {
     condition     = google_sql_database_instance.replica["dr"].settings[0].retain_backups_on_delete == true
