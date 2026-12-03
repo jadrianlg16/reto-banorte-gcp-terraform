@@ -376,6 +376,56 @@ run "prod_operacion_normal" {
   }
 }
 
+# Guion de arranque del MIG (compute.tf, files/mig-startup.sh): sin él la imagen no sirve HTTP y
+# la autocuración recrea la VM sin fin. Con los valores por defecto de mig_http_port (80) y
+# mig_health_check_path (/healthz), los mismos de la verificación de salud del módulo.
+run "prod_mig_con_guion_de_arranque" {
+  command = plan
+
+  assert {
+    condition     = keys(module.mig) == ["primary"] && keys(local.mig_metadata) == ["startup-script"]
+    error_message = "El MIG debe recibir metadata con startup-script (y nada más: el módulo fija los metadatos endurecidos)."
+  }
+  assert {
+    condition = (
+      startswith(local.mig_metadata["startup-script"], "#!/bin/bash\n") &&
+      !strcontains(local.mig_metadata["startup-script"], "\r") &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HTTP_PORT='80'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HEALTH_PATH='/healthz'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "PORT = 80\n") &&
+      strcontains(local.mig_metadata["startup-script"], "HEALTH_PATH = \"/healthz\"\n")
+    )
+    error_message = "El guion de arranque debe ser bash con fin de línea LF y servir la verificación de salud en mig_http_port y mig_health_check_path."
+  }
+  assert {
+    condition = (
+      strcontains(local.mig_metadata["startup-script"], "bnt-mig-health.service") &&
+      strcontains(local.mig_metadata["startup-script"], "apt_install dnsutils")
+    )
+    error_message = "El guion debe levantar el servicio systemd bnt-mig-health e intentar instalar dnsutils."
+  }
+}
+
+run "prod_mig_guion_con_puerto_y_ruta_propios" {
+  command = plan
+
+  variables {
+    mig_http_port         = 8080
+    mig_health_check_path = "/salud"
+  }
+
+  assert {
+    condition = (
+      module.mig["primary"].named_ports["http"] == 8080 &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HTTP_PORT='8080'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HEALTH_PATH='/salud'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "PORT = 8080\n") &&
+      strcontains(local.mig_metadata["startup-script"], "HEALTH_PATH = \"/salud\"\n")
+    )
+    error_message = "El guion de arranque debe usar el mismo puerto y la misma ruta que la verificación de salud del MIG."
+  }
+}
+
 # Conmutación con los NEG del clúster de DR ya declarados (paso 6 del runbook 04). Los grupos del
 # MIG y de Cloud Run tienen valores fijos por región para comprobar qué grupo usa cada backend.
 run "prod_conmutacion_a_dr" {
