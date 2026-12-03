@@ -41,7 +41,7 @@ Contenido:
    puntos 123 a 151; y
    [3.12 Agregados por la re-revisión de seguridad (24 nov 2026)](#312-agregados-por-la-re-revisión-de-seguridad-24-nov-2026),
    puntos 152 a 159; y
-   [3.13 Agregados el 3 dic 2026 (PR #18 y prueba de DNS)](#313-agregados-el-3-dic-2026-pr-18-y-prueba-de-dns),
+   [3.13 Agregados el 3 dic 2026 (PR #18, prueba de DNS y PR #20)](#313-agregados-el-3-dic-2026-pr-18-prueba-de-dns-y-pr-20),
    puntos 160 a 162.
 4. [Marcadores `VERIFICAR-EN-APPLY` del código](#4-marcadores-verificar-en-apply-del-código),
    por etapa y módulo.
@@ -67,7 +67,9 @@ grep -E '^\*\*[0-9]+\. ' docs/pendientes-apply.md \
 ```
 
 Revisado el 2026-12-03 sobre `2da03a1` (PR #18) con los mismos `grep`, después de agregar la
-§3.13: 151 puntos, 15 obsoletos, 10 resueltos en el código y 126 abiertos.
+§3.13: 151 puntos, 15 obsoletos, 10 resueltos en el código y 126 abiertos. Revisado otra vez el
+2026-12-03 sobre `ae2a286` (PR #20), con los puntos 160, 163 y 164: 154 puntos, 15 obsoletos,
+10 resueltos en el código y 129 abiertos.
 
 Los marcadores del código se cuentan en la §4.
 
@@ -2092,13 +2094,13 @@ Si falla: sin indicación en el código. Si la API rechaza el valor, la bóveda 
 otro valor de `access_restriction` antes de volver a aplicar, sabiendo que después ya no se
 puede cambiar (propuesta).
 
-## 3.13 Agregados el 3 dic 2026 (PR #18 y prueba de DNS)
+## 3.13 Agregados el 3 dic 2026 (PR #18, prueba de DNS y PR #20)
 
 El PR #18 (merge `2da03a1` en `main`) integró arreglos que ninguna ejecución ha aplicado todavía.
 Los cambios que tocan puntos existentes, con sus marcadores, están en ellos: 24 (réplica
 promovida con `dr_active`), 28 (cuentas en tandas), 36 y 50 (VM DNS desde los spokes y prueba de
 humo), 85 (respaldos solo en prod y contraste con la API de Cloud SQL) y 116 (nombre de la
-instancia, sin marcador). Los puntos 161 y 162 son los dos marcadores nuevos del PR #18 que no tenían punto; el 160 es la prueba de DNS del 3 dic. Todo es
+instancia, sin marcador). Los puntos 161 y 162 son los dos marcadores nuevos del PR #18 que no tenían punto; el 160 es la prueba de DNS del 3 dic; 163 y 164 salieron de las ejecuciones del 3 dic y los arregla el PR #20. Lo que no lleva línea de verificado es
 HYPOTHESIS hasta su primera ejecución en GCP.
 
 **160. Dominio on-premises con la VM DNS: zona de peering del hub hacia `onprem-sim`.**
@@ -2163,6 +2165,7 @@ cuando la zona vieja ya no exista (propuesta). Si la resolución sigue en SERVFA
 con `gcloud dns managed-zones describe` que la zona del hub sea de peering hacia
 `onprem-sim` y la de `onprem-sim` de reenvío privado hacia la VM, y el registro de
 consultas de las dos políticas (propuesta).
+Verificado el 2026-12-03 con `gcloud compute ssh <vm-del-mig-de-prod> --tunnel-through-iap --command "grep nameserver /etc/resolv.conf; dig +short dns.onprem.eq2.internal; dig dns.onprem.eq2.internal"` en el proyecto nuevo, levantado desde cero con el código de `main` en `0d83f05` (PR #19; `apply.yml` 47057774144): el servidor es `169.254.169.254`, la respuesta `192.168.0.10` con `status: NOERROR`. Las dos zonas se crearon en el primer apply, así que no se comprobó el reemplazo de (1) sobre un estado viejo; (3) queda comprobado en la práctica: la respuesta vuelve. Connectivity Tests de la VM de prod a la VM DNS, UDP y TCP 53: `REACHABLE` (borradas después).
 
 **161. GKE sin Google Groups for RBAC.**
 Qué: desde el PR #18 `gke_authenticator_security_group` es opcional (antes, obligatorio con
@@ -2194,6 +2197,38 @@ Dónde: `stages/3-workloads/envs/*/compute.tf:57`; `stages/3-workloads/envs/*/fi
 Si falla: sin indicación en el código; la salida del guion queda en el diario de la VM
 (`sudo journalctl -u google-startup-scripts.service`, lo dice el guion).
 Verificado el 2026-12-03 con `gcloud compute instance-groups managed list-instances` (MIG de prod, 2 VM, ejecución 47047810616): las dos `HEALTHY`; por SSH con IAP, `which dig` da `/usr/bin/dig` y `curl http://127.0.0.1/healthz` da 200.
+
+**163. Agregar la DR a secretos que ya existen (`secrets_deletion_protection`).**
+Falló el 2026-12-03 con `apply.yml` 47055275113 (proyecto viejo, `dr_environments = ["prod"]`
+después del primer apply): el plan de `1-base` reemplazaba `bnt-prod-sec-db-password`
+(`replicas { location = "us-east4" } # forces replacement`) y el apply se detuvo con `cannot
+destroy secret manager secret without setting deletion_protection=false and running terraform
+apply`. Antes del error alcanzó a borrar los dos `google_secret_manager_secret_iam_member.runtime`
+de ese secreto (el siguiente apply los vuelve a crear). El contenedor no tenía versiones
+(`gcloud secrets versions list` → 0), así que el reemplazo no pierde datos (ADR 0015).
+Arreglo (PR #20, `ae2a286`): variable `secrets_deletion_protection` de `1-base`, `true` por
+defecto; runbook 04 con los tres applies: `false` sin tocar `dr_environments`, luego
+`dr_environments` con el entorno, luego `true`.
+Verificado el 2026-12-03 con `apply.yml` 47069659045 (proyecto nuevo, paso 1): `1-base` dio
+`Plan: 0 to add, 3 to change, 0 to destroy` (los tres contenedores, en el lugar) y las otras
+siete raíces `No changes`.
+Dónde: `stages/1-base/kms.tf` (`module "secrets"`), `stages/1-base/variables.tf`.
+
+**164. Recursos que crea Google con la VM DNS y el MIG (`drift.yml`).**
+Falló el 2026-12-03 con `drift.yml` 47066161826 (proyecto nuevo): las ocho raíces sin cambios,
+pero el trabajo de recursos no administrados marcó 3 que crea Google, no una persona: el
+`compute.googleapis.com/InstanceGroup` del MIG de prod (mismo nombre y región que el MIG), el
+`Disk` de arranque de la VM DNS (se crea con la VM) y `InstanceSettings` de la zona de la VM
+DNS. El 2 de diciembre no salieron porque no había VM DNS ni MIG.
+Arreglo (PR #20): `unmanaged-resources.py` toma como administrados el grupo de instancias de
+cada MIG (`instance_group` o la ruta del MIG con `instanceGroups`) y el disco de
+`boot_disk[0].source` de cada VM; `InstanceSettings` va por regla en
+`unmanaged-allowlist.txt` (quién lo crea y cuándo es HYPOTHESIS).
+Verificado el 2026-12-03 con `gcloud asset search-all-resources --scope=projects/<proyecto>` y
+los nueve estados del bucket, a mano con el script: 3 no administrados con el de `main`
+anterior, 0 con el del PR #20 (452 recursos). Falta una corrida de `drift.yml` en verde con el
+código integrado.
+Dónde: `scripts/unmanaged-resources.py` (`build_managed`), `scripts/unmanaged-allowlist.txt`.
 
 ---
 
