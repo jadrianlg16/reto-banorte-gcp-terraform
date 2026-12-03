@@ -94,7 +94,8 @@ el arreglo de la re-revisión de seguridad (rama `r2/seg2`) una tercera vez los 
 se enmendaron el 0023 y el 0029 ("Enmendado 2 dic"): sin organización no hay política de
 denegación ([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md)). El 2026-12-03,
 con el escaneo CIS de Prowler que sustituye a SCC, se enmendó el 0027 ("Enmendado 3 dic"): fila
-2.16 nueva ([`escaneo-cis-prowler.md`](escaneo-cis-prowler.md)).
+2.16 nueva, y 1.6, 4.7 y 4.11 nombran la VM DNS de `onprem-sim`
+([`escaneo-cis-prowler.md`](escaneo-cis-prowler.md)).
 
 ### 2.1 Decisiones de construcción sobre el ADR 0029
 

@@ -837,6 +837,13 @@ críticos ni altos en Security Command Center" del README.
 Si falla: un hallazgo de un control que el mapa da por cubierto se corrige en el código; uno de
 una desviación del ADR 0027 se documenta ahí (con una regla de silencio acotada si se decide,
 propuesta).
+Con SCC no se puede hacer: no se activa en un proyecto sin organización ("Project requirements"
+de la [activación por proyecto](https://docs.cloud.google.com/security-command-center/docs/activate-scc-for-a-project);
+no se intentó activar). Verificado con el sustituto el 2026-12-03 con `prowler gcp --project-ids <ID> --compliance
+cis_3.0_gcp --mutelist-file <mutelist>` (Prowler 5.53.0, escaneo 4, después de `apply.yml`): 253
+hallazgos, 230 PASS y 23 FAIL, los 23 silenciados porque cada uno está clasificado (desviación
+del ADR 0027, falso negativo con evidencia o no aplica); 0 críticos y 0 altos sin silenciar
+([`escaneo-cis-prowler.md`](escaneo-cis-prowler.md)).
 
 **57. Contactos esenciales del proyecto (CIS 1.17).**
 Qué: que `1-base` cree un contacto por correo de `essential_contacts` en el proyecto con
@@ -879,6 +886,14 @@ aceptó las nueve métricas de log de `audit-alerts` y sus nueve alertas, cada u
 de su métrica, sin errores (los únicos de esas ejecuciones son los del punto 28). Los detectores
 de SHA, el tipo de recurso de cada serie, un evento de prueba y la llegada del correo no se
 revisaron.
+Verificado en parte el 2026-12-03 con `gcloud logging metrics list --project=<ID>` y `gcloud
+alpha monitoring policies list --project=<ID>`: las nueve métricas existen y cada una tiene su
+alerta habilitada con el filtro `metric.type="logging.googleapis.com/user/<métrica>"`. Prowler
+reconoce cinco de las ocho métricas CIS; `owner`, `bucket_iam` y `firewall` salen como falsos
+negativos porque Prowler compara el texto literal del filtro de CIS
+([`escaneo-cis-prowler.md`](escaneo-cis-prowler.md) §4.1). SHA no se pudo usar (sin
+organización); el tipo de recurso de cada serie, un evento de prueba y el correo siguen sin
+revisar.
 
 **59. OS Login en los metadatos del proyecto (CIS 4.4).**
 Qué: que `OS_LOGIN_DISABLED` no marque el proyecto (el metadato `enable-oslogin = TRUE` lo pone

@@ -31,7 +31,7 @@ repositorio, con la evidencia privada del equipo.
 | Marco | `cis_3.0_gcp` (68 revisiones de Prowler) |
 | Credenciales | Credenciales de aplicación por defecto (ADC) de una persona del equipo; Prowler solo hace lecturas |
 | Escaneo 1 | 2026-12-03, sin mutelist, 2 min 18 s |
-| Escaneo 2 | 2026-12-03, con la mutelist de §5 |
+| Escaneos 2 a 4 | 2026-12-03, con la mutelist de §5, que creció con cada hallazgo clasificado; el 4 es el resultado final (§5.3) |
 
 ```bash
 # En Windows, la consola necesita UTF-8 para la tabla de resultados.
@@ -70,7 +70,7 @@ recurso. Toda la evidencia es de solo lectura, del 2026-12-03.
 
 | # | Revisión de Prowler (severidad) | Recurso | CIS 3.0 → 5.0 | Clasificación | Evidencia |
 |---|---|---|---|---|---|
-| 1–9 | `iam_sa_no_administrative_privileges` (alta) | Las nueve cuentas del pipeline `bnt-tf-*` | 1.5 → 1.6 | Aceptado: ADR 0027 fila 1.6 | `gcloud projects get-iam-policy <ID> --format=json`, roles con "admin" de cada `bnt-tf-*`: los mismos que lista la fila 1.6 y ninguno más (`tf-base`: `artifactregistry`, `cloudkms` con condición, `essentialcontacts`, `pubsub`, `projectIamAdmin` dos veces con condición, `storage` con condición; `tf-net`: `compute.instanceAdmin.v1`, `compute.networkAdmin`, `compute.securityAdmin`, `dns`; `tf-net-<env>`: los tres de red y `servicenetworking.networksAdmin`; `tf-wl-<env>`: los once o diez de la fila; `tf-read`: `networkmanagement.admin`) |
+| 1–9 | `iam_sa_no_administrative_privileges` (alta) | Las nueve cuentas del pipeline `bnt-tf-*` | 1.5 → 1.6 | Aceptado: ADR 0027 fila 1.6 | `gcloud projects get-iam-policy <ID> --format=json`, roles con "admin" de cada `bnt-tf-*`: los mismos que lista la fila 1.6 y ninguno más (`tf-base`: `artifactregistry`, `cloudkms` con condición, `essentialcontacts`, `pubsub`, `projectIamAdmin` dos veces con condición, `storage` con condición y el rol personalizado `<prefix>TfSecretContainerAdmin`; `tf-net`: `compute.instanceAdmin.v1`, `compute.networkAdmin`, `compute.securityAdmin`, `dns`; `tf-net-<env>`: los tres de red y `servicenetworking.networksAdmin`; `tf-wl-<env>`: los once o diez de la fila; `tf-read`: `networkmanagement.admin`) |
 | 10 | `cloudstorage_bucket_log_retention_policy_lock` (alta) | Bucket del sink de auditoría `bnt-common-ops-audit-logs-<sufijo>` | 2.3 (y 2.2) → 2.4 (y 2.3) | Aceptado: ADR 0027 fila 2.4 (y 2.3) | `gcloud storage buckets describe gs://<bucket> --format="value(retention_policy)"`: `retentionPeriod=31536000` sin `isLocked`. El bloqueo es irreversible y el proyecto se borra el 4 dic |
 | 11 | `iam_account_access_approval_enabled` (alta) | El proyecto | 2.15 → 2.16 | Aceptado: ADR 0027 fila 2.16 (nueva; en el mapa, "Solo con organización") | `gcloud services list --enabled --project=<ID>` no incluye `accessapproval.googleapis.com`; sin `parent` (§1). Google pide Access Transparency en la organización antes de Access Approval (§4.3) |
 | 12–14 | `compute_subnet_flow_logs_enabled` (media) | `bnt-dev-net-proxy-usc1`, `bnt-qa-net-proxy-usc1`, `bnt-prod-net-proxy-usc1` | 3.8 → 3.10 | No aplica: subredes proxy-only | `gcloud compute networks subnets describe bnt-<env>-net-proxy-usc1 --region=us-central1 --project=<ID> --format="value(purpose)"`: `REGIONAL_MANAGED_PROXY` en las tres. Las otras nueve subredes del proyecto pasan (§4.2) |
@@ -121,6 +121,14 @@ Por qué son equivalentes, según el [lenguaje de consultas de Cloud Logging](ht
   formas sean iguales; se deduce de la conversión a cadena.
 - **firewall**: solo cambia el orden de los términos de un `OR`.
 
+Comprobación con datos (2026-12-03, solo lectura): `gcloud logging read "<filtro>"
+--project=<ID> --freshness=30d --limit=1000 --format="value(insertId)"` con el filtro de Prowler
+y con el de la métrica devuelve las mismas entradas en los tres pares (mismo conjunto de
+`insertId`): 3 en `owner`, 17 en `bucket_iam` y 8 en `firewall`. Es un respaldo, no la prueba:
+en `owner`, la lectura con `AND` antes que `OR` (paréntesis explícitos) también devuelve 3,
+así que esas entradas no distinguen las dos lecturas; la equivalencia descansa en la regla de
+precedencia citada.
+
 Lo que Prowler no prueba en ninguna de las nueve: que una serie llegue con el tipo de recurso de
 la condición, que la alerta se dispare y que llegue el correo (punto 58 de
 [`pendientes-apply.md`](pendientes-apply.md)).
@@ -149,10 +157,10 @@ de dev y qa (desviación 3.10 del ADR 0027).
   documentación no lo dice con esas palabras y no se probó (habilitar la API es un cambio en
   GCP). Tampoco se comprobó el plan de soporte del proyecto (prueba gratuita).
 
-## 5. Mutelist y escaneos 2 y 3
+## 5. Mutelist y escaneos 2 a 4
 
-La mutelist silencia solo los hallazgos clasificados (los 17 de §4 y los 2 de §5.1), cada uno con
-su motivo en `Description`.
+La mutelist silencia solo los hallazgos clasificados (los 17 de §4 y los de §5.1 y §5.2), cada
+uno con su motivo en `Description`.
 Lleva el ID del proyecto, así que vive fuera del repositorio con la evidencia. Formato oficial de
 Prowler para GCP (`prowler/config/gcp_mutelist_example.yaml`); `Resources` y `Regions` se
 comparan con `re.search`, por eso los patrones van anclados:
@@ -181,7 +189,8 @@ Mutelist:
           Description: "No aplica: proxy-only (§4.2)"
         # compute_instance_encryption_with_csek_enabled (ADR 0027 fila 4.7) y
         # compute_instance_confidential_computing_enabled (fila 4.11), cada una con
-        # Regions ['^us-central1$'] y Resources ['^bnt-common-net-dns-usc1$'] (§5.1).
+        # Regions ['^us-central1$'] y Resources ['^bnt-common-net-dns-usc1$',
+        # '^bnt-prod-app-mig-usc1-[a-z0-9]{4}$'] (§5.1 y §5.2).
         # Las tres revisiones de métricas (§4.1), cada una con Regions ['^global$'] y
         # Resources ['^<ID>$']:
         # logging_log_metric_filter_and_alert_for_project_ownership_changes_enabled,
@@ -223,7 +232,38 @@ el CSV del escaneo 2: silencia los 19 FAIL y ningún PASS.
 
 ### 5.2 Escaneo 3
 
-PENDIENTE.
+Corrió el 2026-12-03 (1 min 58 s) después de que `apply.yml` terminara con éxito y creara las dos
+VM del MIG de prod. Resultado: 253 hallazgos, 230 PASS y 23 FAIL, de los que 19 silenciados; los
+4 sin silenciar (2 altos y 2 medios, 0 críticos) son de esas dos VM. Las otras siete revisiones de
+VM pasan en ellas.
+
+| # | Revisión de Prowler (severidad) | Recurso | CIS 3.0 → 5.0 | Clasificación | Evidencia |
+|---|---|---|---|---|---|
+| 20–21 | `compute_instance_encryption_with_csek_enabled` (alta) | Las dos VM de `bnt-prod-app-mig-usc1` | 4.7 → 4.7 | Aceptado: ADR 0027 fila 4.7 (CMEK, no CSEK: es exactamente la desviación) | `gcloud compute instances describe <vm> --zone=<zona> --project=<ID> --format=json`: el disco tiene `diskEncryptionKey.kmsKeyName` con la llave `bnt-prod-sec-compute` del llavero `bnt-prod-sec-keyring-usc1` |
+| 22–23 | `compute_instance_confidential_computing_enabled` (media) | Las mismas dos VM | 4.11 → 4.11 | Aceptado: ADR 0027 fila 4.11 | El mismo `describe`: `e2-standard-2`, sin `confidentialInstanceConfig` |
+
+Las VM del MIG se recrean con otro sufijo, así que la mutelist las nombra con
+`^bnt-prod-app-mig-usc1-[a-z0-9]{4}$` en esas dos revisiones. Probada sin GCP sobre el CSV del
+escaneo 3: silencia los 23 FAIL y ningún PASS.
+
+### 5.3 Escaneo 4 (resultado final)
+
+Corrió el 2026-12-03 (2 min 4 s) sobre el mismo despliegue, con la mutelist final (nueve
+revisiones). Prowler salió con código 0; sale con 3 cuando hay algún FAIL y no todos están
+silenciados (`prowler/__main__.py`), como en los escaneos 2 y 3.
+
+| Medida | Valor |
+|---|---|
+| Hallazgos | 253: 230 PASS y 23 FAIL, los 23 silenciados |
+| FAIL silenciados por severidad | 0 críticos, 14 altos, 9 medios |
+| **FAIL sin silenciar** | **0** (0 críticos, 0 altos) |
+| CSV de cumplimiento CIS 3.0 | 271 filas: 234 PASS, 24 FAIL silenciados (el del bucket cuenta dos veces) y 13 MANUAL |
+
+Con el sustituto aprobado, el criterio "sin hallazgos críticos ni altos" queda así: ningún
+hallazgo crítico; los 14 altos son desviaciones aceptadas del ADR 0027 (filas 1.6, 2.4, 2.16 y
+4.7), que el cliente tiene que aceptar (ADR 0027, "Tipo"). Las 13 filas MANUAL son
+recomendaciones sin revisión automática en Prowler; el mapa
+([`cumplimiento-cis.md`](cumplimiento-cis.md) §3, columna "3.0") dice cómo se aborda cada una.
 
 ## 6. Cómo repetirlo
 
@@ -234,9 +274,11 @@ PENDIENTE.
 3. Clasificar cada FAIL contra el [ADR 0027](adr/0027-desviaciones-aceptadas-del-cis.md) y
    §4. Un FAIL que no esté en esas listas es un hallazgo nuevo: se corrige en el código o se
    registra en el ADR, no se silencia directo.
-4. Agregar a la mutelist solo lo clasificado, con su motivo, y correr el escaneo 2. El criterio
-   se cumple si la tabla "Overview Results" de la bitácora y el CSV no dejan ningún FAIL crítico
-   ni alto sin silenciar.
+4. Agregar a la mutelist solo lo clasificado, con su motivo; probarla sin GCP sobre el CSV
+   anterior (§5) y volver a correr con `--mutelist-file`. Si aparece un FAIL nuevo, se clasifica
+   igual (paso 3) antes de silenciarlo. El criterio se cumple si la tabla "Overview Results" de
+   la bitácora y el CSV no dejan ningún FAIL crítico ni alto sin silenciar. Con todos los FAIL
+   clasificados y silenciados, Prowler sale con código 0.
 
 ## 7. Límites
 
@@ -248,5 +290,6 @@ PENDIENTE.
 - Las tres revisiones de métricas se silencian por proyecto, no por métrica: si alguien borrara
   una de esas métricas, el hallazgo seguiría silenciado. La evidencia de §4.1 vale para el
   2026-12-03.
-- El escaneo ve el proyecto como estaba en ese momento. Lo que se crea después (por ejemplo, VM
-  del MIG) necesita otro escaneo.
+- El escaneo ve el proyecto como estaba en ese momento (escaneo 4: después del `apply.yml` del
+  2026-12-03, con la VM DNS y las dos VM del MIG de prod). Lo que se cree después necesita otro
+  escaneo; la mutelist no silencia recursos nuevos salvo las VM que recree el MIG de prod.

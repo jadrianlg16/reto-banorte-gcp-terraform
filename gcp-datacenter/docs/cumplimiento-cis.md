@@ -156,7 +156,7 @@ organización, no se cumplen.
 | 4.8 | 4.8 · `SHIELDED_VM_DISABLED` | Shielded VM | `shielded_instance_config` con arranque seguro, vTPM e integridad en el MIG y en la VM DNS opcional; `enable_shielded_nodes = true` y arranque seguro en GKE; Conftest `policies/shielded_vm.rego`. Con organización, además `compute.requireShieldedVm`. | **Código** |
 | 4.9 | 4.9 · `PUBLIC_IP_ADDRESS` | Sin IP pública | MIG sin `access_config` y con `stack_type = "IPV4_ONLY"`; la VM DNS opcional igual (`stages/2-networks/onprem_dns.tf`); GKE con `enable_private_nodes = true`; Conftest `policies/compute_public_ip.rego`. Con organización, además `compute.vmExternalIpAccess` (`deny_all`). | **Código** |
 | 4.10 | 4.10 · — | App Engine solo con HTTPS | No hay App Engine. | **No aplica** |
-| 4.11 | 4.11 · `CONFIDENTIAL_COMPUTING_DISABLED` | Confidential Computing | Ningún `confidential_instance_config` (MIG) ni `confidential_nodes` (GKE); los ejemplos usan `e2-*`. Desviación aceptada en el ADR 0027. | **Desviación** |
+| 4.11 | 4.11 · `CONFIDENTIAL_COMPUTING_DISABLED` | Confidential Computing | Ningún `confidential_instance_config` (MIG) ni `confidential_nodes` (GKE); los ejemplos usan `e2-*` y la VM DNS opcional de `onprem-sim` es `e2-micro` (`stages/2-networks/onprem_dns.tf`). Desviación aceptada en el ADR 0027. | **Desviación** |
 | 4.12 | 4.12 · — | Actualizaciones de SO al día | GKE: `auto_upgrade = true` e imagen COS (`modules/gke/main.tf`). MIG: sin VM Manager ni `google_os_config_patch_deployment`; depende de la imagen `mig_image`. La VM DNS opcional de `onprem-sim` (`debian-12`, sin ruta a internet) tampoco se actualiza. Desviación aceptada en el ADR 0027. | **Desviación** (parcial) |
 
 ### 5. Storage
