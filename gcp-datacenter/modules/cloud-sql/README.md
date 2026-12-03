@@ -22,8 +22,12 @@ valores fijos o validaciones:
   huérfanos (pendientes 11 y 85). En una instancia que ya existe el cambio es una actualización
   en sitio: en el proveedor `google` 6.50.0 el campo no fuerza reemplazo (VERIFICAR-EN-APPLY:
   el plan de qa lo muestra como `update in-place`).
-- La réplica no declara `replica_configuration`: `failover_target` no se admite en PostgreSQL y
-  la promoción es manual.
+- La réplica no declara `replica_configuration`: `failover_target` no se admite en PostgreSQL.
+  Con `promote_replica = true` (conmutación a DR, runbook 04) la instancia de DR se declara
+  `instance_type = "CLOUD_SQL_INSTANCE"`, sin `master_instance_name`, con respaldos y PITR como
+  la primaria: si ya se promovió con `gcloud sql instances promote-replica`, el plan la reconoce
+  sin reemplazarla, y si no, el apply la promueve (así lo documenta el proveedor `google` para
+  `instance_type`). VERIFICAR-EN-APPLY (punto 24): sin reemplazo en el primer simulacro.
 - `ssl_mode` validado: `TRUSTED_CLIENT_CERTIFICATE_REQUIRED` (por defecto, compatible con los
   conectores de Cloud SQL y la autenticación IAM) o `ENCRYPTED_ONLY`; nunca sin cifrado.
 - CMEK obligatorio: `kms_key` en la región primaria y `dr_kms_key` en `dr_region` (obligatoria
@@ -132,6 +136,7 @@ No modules.
 | <a name="input_maintenance_window"></a> [maintenance\_window](#input\_maintenance\_window) | Ventana de mantenimiento: día (1 = lunes … 7 = domingo), hora UTC (0-23) y canal (stable o canary). | <pre>object({<br/>    day          = number<br/>    hour         = number<br/>    update_track = optional(string, "stable")<br/>  })</pre> | <pre>{<br/>  "day": 7,<br/>  "hour": 7<br/>}</pre> | no |
 | <a name="input_name"></a> [name](#input\_name) | Parte <recurso> del nombre (§4.2). El nombre final es <prefix>-<environment>-data-<name>-<código de región>. | `string` | `"sql"` | no |
 | <a name="input_pgaudit_log"></a> [pgaudit\_log](#input\_pgaudit\_log) | Clases de sentencias que registra pgAudit (bandera pgaudit.log), separadas por coma. La extensión se activa con CREATE EXTENSION pgaudit en cada base. | `string` | `"ddl,role,write"` | no |
+| <a name="input_promote_replica"></a> [promote\_replica](#input\_promote\_replica) | Conmutación a DR (runbook 04): la réplica de dr\_region pasa a ser una instancia independiente (instance\_type = CLOUD\_SQL\_INSTANCE, sin master\_instance\_name) con respaldos y PITR como la primaria. Si la réplica ya se promovió con gcloud sql instances promote-replica, el plan la reconoce sin reemplazarla; si no, el apply la promueve, y eso no se deshace. Exige enable\_dr. | `bool` | `false` | no |
 | <a name="input_region_short_codes"></a> [region\_short\_codes](#input\_region\_short\_codes) | Mapa región → código corto que se agrega a los nombres (§4.2). | `map(string)` | <pre>{<br/>  "northamerica-south1": "nas1",<br/>  "us-central1": "usc1",<br/>  "us-east4": "use4"<br/>}</pre> | no |
 | <a name="input_retained_backups"></a> [retained\_backups](#input\_retained\_backups) | Número de respaldos diarios que se conservan. | `number` | `30` | no |
 | <a name="input_sql_tier"></a> [sql\_tier](#input\_sql\_tier) | Tipo de máquina de Cloud SQL (por ejemplo db-custom-2-7680). Debe ser compatible con edition. | `string` | `"db-custom-2-7680"` | no |

@@ -150,6 +150,38 @@ Anotar la hora UTC de cada paso en la tabla del simulacro.
 
 5. **Cómputo y balanceadores en DR** (`dr_active = true`).
 
+   **Por el pipeline** (el camino normal: las personas tienen solo lectura y `apply.yml` no
+   admite `-target`). Poner `dr_active = true` en la raíz `3-workloads/prod` de
+   `GCP_TFVARS_JSON`, reactivar el flujo y lanzarlo:
+
+   ```bash
+   gh variable set GCP_TFVARS_JSON < <archivo-json-con-dr_active>
+   gh workflow enable apply.yml
+   gh workflow run apply.yml --ref main
+   ```
+
+   Con `dr_active = true` la raíz pasa `promote_replica = true` al módulo `cloud-sql`
+   (`stages/3-workloads/envs/prod/data.tf`): la instancia de DR se declara
+   `instance_type = CLOUD_SQL_INSTANCE`, sin `master_instance_name`, y con respaldos y PITR como
+   la primaria. Revisar el plan de `3-workloads/prod` en el trabajo `plan` antes de aprobar el
+   entorno `prod`:
+   - si la réplica ya se promovió en el paso 3, `module.cloud_sql.google_sql_database_instance.replica["dr"]`
+     no se reemplaza: a lo sumo una actualización en sitio (`~`) de `backup_configuration` o
+     `retain_backups_on_delete`;
+   - si el paso 3 no se hizo, el plan muestra `instance_type` de `READ_REPLICA_INSTANCE` a
+     `CLOUD_SQL_INSTANCE` y el apply promueve la réplica (no se deshace; el proveedor avisa que
+     puede reiniciarla);
+   - lo demás, como en la lista de abajo.
+
+   Si el plan **reemplaza** (`-/+`) o destruye `replica["dr"]`, o destruye algo de `us-central1`,
+   **no aprobar**: rechazar el entorno, anotar el plan en el punto 24 de
+   [`pendientes-apply.md`](../pendientes-apply.md) y seguir con el camino local de abajo (pide a
+   alguien con permisos de escritura). Que el plan no reemplace la réplica promovida es
+   VERIFICAR-EN-APPLY (punto 24): las pruebas del módulo lo fijan solo con un proveedor
+   simulado.
+
+   **Camino local** (solo con permisos de escritura sobre el estado y el proyecto):
+
    ```bash
    terraform -chdir="$R" init -backend-config="bucket=<state_bucket>"
    terraform -chdir="$R" plan -var="dr_active=true" -out=tfplan
@@ -169,8 +201,8 @@ Anotar la hora UTC de cada paso en la tabla del simulacro.
    No debe destruir nada en `us-central1`. Si propone destruir algo de la región primaria,
    **no aplicar** y revisar.
 
-   Si el plan también cambia o reemplaza `module.cloud_sql.google_sql_database_instance.replica["dr"]`
-   (esperado después de la promoción, punto 24), **no aplicar ese plan**. Aplicar solo cómputo y
+   Si el plan reemplaza o destruye `module.cloud_sql.google_sql_database_instance.replica["dr"]`
+   (no debería con `promote_replica`, punto 24), **no aplicar ese plan**. Aplicar solo cómputo y
    balanceadores:
 
    ```bash
@@ -274,9 +306,12 @@ Esbozo; se detalla después del primer simulacro.
    ella.
 3. Reconciliar el estado de `cloud_sql` en `3-workloads/envs/prod`: los nombres de las instancias
    ya no coinciden con lo que espera el módulo (`<prefix>-prod-data-sql-usc1` como primaria,
-   `-use4` como réplica), y un nombre borrado de Cloud SQL no se puede reusar de inmediato
-   (HYPOTHESIS, descripción de `sql_instance_name`). Diseñar con `terraform state rm`/`import` en
-   un PR revisado; no improvisarlo en el incidente.
+   `-use4` como réplica). El nombre de una instancia borrada sí se puede reusar de inmediato
+   ([Delete instances](https://docs.cloud.google.com/sql/docs/postgres/delete-instance),
+   consultada el 2026-12-03). Mientras `dr_active` siga en `true`, el módulo declara promovida la
+   instancia de DR; pasar `dr_active = false` sin esta reconciliación propone reemplazarla (vuelve
+   a declarar `master_instance_name`) y `deletion_protection` lo impide. Diseñar con
+   `terraform state rm`/`import` en un PR revisado; no improvisarlo en el incidente.
 4. Mover el registro DNS interno de vuelta a la IP del balanceador interno de `us-central1` (que
    nunca se destruyó): `terraform -chdir="$R" output -json internal_lb_ip_addresses`, clave
    `us-central1`.

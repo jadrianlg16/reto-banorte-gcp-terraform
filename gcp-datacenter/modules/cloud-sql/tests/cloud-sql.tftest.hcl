@@ -263,6 +263,89 @@ run "qa_no_conserva_respaldos_al_borrar" {
 
 # Sin grant_iam_login_roles (3-workloads: los roles los da 1-base) el módulo crea los usuarios
 # IAM de la base y ningún rol de proyecto.
+# Réplica de DR sin promover: sigue siendo réplica de la primaria y sin respaldos.
+run "replica_sin_promover" {
+  command = plan
+
+  assert {
+    condition     = google_sql_database_instance.replica["dr"].master_instance_name == "bnt-prod-data-sql-usc1"
+    error_message = "Sin promote_replica la instancia de DR es réplica de la primaria."
+  }
+  assert {
+    condition     = google_sql_database_instance.replica["dr"].settings[0].backup_configuration[0].enabled == false
+    error_message = "Sin promote_replica la réplica no tiene respaldos (Cloud SQL no los admite en réplicas)."
+  }
+  assert {
+    condition     = var.promote_replica == false
+    error_message = "promote_replica vale false por defecto."
+  }
+}
+
+# Conmutación a DR (punto 24, runbook 04 paso 5): la réplica ya promovida con gcloud (o que el
+# apply promueve) se declara como instancia independiente, sin master_instance_name: así el
+# proveedor no la reemplaza (master_instance_name solo fuerza reemplazo cuando cambia y se
+# declara; la promoción se pide con instance_type). Primero se crea la réplica (apply simulado) y
+# después se planea con promote_replica sobre ese estado.
+run "replica_creada_antes_de_promover" {
+  command   = apply
+  state_key = "promocion"
+}
+
+run "replica_promovida_no_se_reemplaza" {
+  command   = plan
+  state_key = "promocion"
+
+  variables {
+    promote_replica = true
+  }
+
+  assert {
+    condition     = google_sql_database_instance.replica["dr"].instance_type == "CLOUD_SQL_INSTANCE"
+    error_message = "Con promote_replica la instancia de DR se declara CLOUD_SQL_INSTANCE (así el proveedor promueve en sitio)."
+  }
+  assert {
+    condition     = google_sql_database_instance.replica["dr"].name == "bnt-prod-data-sql-use4" && google_sql_database_instance.replica["dr"].region == "us-east4"
+    error_message = "La instancia promovida conserva su nombre y su región (misma dirección, sin reemplazo)."
+  }
+  assert {
+    condition     = length(google_sql_database_instance.replica["dr"].replica_configuration) == 0
+    error_message = "La instancia promovida no declara replica_configuration (el proveedor rechaza la promoción si está)."
+  }
+  assert {
+    condition = (
+      google_sql_database_instance.replica["dr"].settings[0].backup_configuration[0].enabled &&
+      google_sql_database_instance.replica["dr"].settings[0].backup_configuration[0].point_in_time_recovery_enabled &&
+      google_sql_database_instance.replica["dr"].settings[0].backup_configuration[0].backup_retention_settings[0].retained_backups == 30
+    )
+    error_message = "La instancia promovida tiene respaldos y PITR como la primaria."
+  }
+  assert {
+    condition     = google_sql_database_instance.replica["dr"].settings[0].retain_backups_on_delete == true
+    error_message = "En prod la instancia promovida conserva sus respaldos al borrarse, como la primaria."
+  }
+  assert {
+    condition     = google_sql_database_instance.replica["dr"].deletion_protection && google_sql_database_instance.replica["dr"].settings[0].deletion_protection_enabled
+    error_message = "La instancia promovida sigue protegida contra borrado."
+  }
+  assert {
+    condition     = google_sql_database_instance.this.name == "bnt-prod-data-sql-usc1" && google_sql_database_instance.replica["dr"].encryption_key_name == var.dr_kms_key
+    error_message = "La primaria y la llave de DR no cambian al promover."
+  }
+}
+
+run "rechaza_promover_sin_dr" {
+  command = plan
+
+  variables {
+    enable_dr       = false
+    dr_region       = null
+    dr_kms_key      = null
+    promote_replica = true
+  }
+
+  expect_failures = [var.promote_replica]
+}
+
 run "usuarios_iam_sin_roles_de_proyecto" {
   command = plan
 

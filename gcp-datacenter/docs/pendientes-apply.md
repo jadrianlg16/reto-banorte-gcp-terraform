@@ -361,6 +361,10 @@ Dónde: `modules/cloud-sql/main.tf` (recurso `replica`, sin `lifecycle`);
 Si falla: seguir el runbook [04](runbooks/04-conmutacion-a-dr.md) (apply con `-target` de
 cómputo y balanceadores durante el incidente) y diseñar la reconciliación en el primer
 simulacro.
+Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar: con `dr_active`
+la raíz de prod pasa `promote_replica = true` al módulo, que declara la instancia de DR como
+`CLOUD_SQL_INSTANCE` sin `master_instance_name` (la forma de promover del proveedor) y con
+respaldos y PITR; runbook 04, paso 5, con el camino por el pipeline.
 
 **25. Imagen de Cloud Run en un registro regional. Resuelto en el código (21 nov 2026).**
 Era: el ejemplo de prod usaba `us-central1-docker.pkg.dev/...`; con la región primaria caída, el

@@ -496,7 +496,7 @@ variable "sql_tier" {
 }
 
 variable "sql_instance_name" {
-  description = "Parte <recurso> del nombre de la instancia de Cloud SQL: <prefix>-<environment>-data-<sql_instance_name>-<región>. Por defecto sql. En el proyecto único el destroy de un entorno ya no borra el proyecto, y el nombre de una instancia borrada no se puede reutilizar de inmediato (HYPOTHESIS: hasta una semana, según la documentación de Cloud SQL): para volver a crear el entorno antes, se cambia (por ejemplo sql2)."
+  description = "Parte <recurso> del nombre de la instancia de Cloud SQL: <prefix>-<environment>-data-<sql_instance_name>-<región>. Por defecto sql. El nombre de una instancia borrada se puede reutilizar de inmediato (documentación de Cloud SQL, Delete instances: https://docs.cloud.google.com/sql/docs/postgres/delete-instance, consultada el 2026-12-03), así que volver a crear el entorno después de un destroy no obliga a cambiarlo; cambiarlo (por ejemplo sql2) solo distingue la instancia nueva de la borrada."
   type        = string
   default     = "sql"
   nullable    = false
