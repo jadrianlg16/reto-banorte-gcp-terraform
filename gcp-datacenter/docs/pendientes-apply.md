@@ -223,6 +223,9 @@ changed, 28 destroyed.`), pero la búsqueda de huérfanos encontró un respaldo 
 instancia conservó al borrarse (`retain_backups_on_delete = true`, punto 85). Borrado a mano el
 respaldo, el segundo intento siguió en rojo por la entrada que Cloud Asset no quita. El spoke
 (`incluir_red`) no se destruyó: punto 87.
+Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar: solo prod conserva
+respaldos al borrar la instancia, y `destroy-orphans.py` contrasta los respaldos de Cloud SQL con
+la API antes de llamarlos huérfanos (punto 85).
 
 **12. Protección de rama, comprobaciones obligatorias y revisores de `common` y `prod`.**
 Qué: que el plan de GitHub del equipo permita proteger `main` con las comprobaciones
@@ -358,6 +361,10 @@ Dónde: `modules/cloud-sql/main.tf` (recurso `replica`, sin `lifecycle`);
 Si falla: seguir el runbook [04](runbooks/04-conmutacion-a-dr.md) (apply con `-target` de
 cómputo y balanceadores durante el incidente) y diseñar la reconciliación en el primer
 simulacro.
+Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar: con `dr_active`
+la raíz de prod pasa `promote_replica = true` al módulo, que declara la instancia de DR como
+`CLOUD_SQL_INSTANCE` sin `master_instance_name` (la forma de promover del proveedor) y con
+respaldos y PITR; runbook 04, paso 5, con el camino por el pipeline.
 
 **25. Imagen de Cloud Run en un registro regional. Resuelto en el código (21 nov 2026).**
 Era: el ejemplo de prod usaba `us-central1-docker.pkg.dev/...`; con la región primaria caída, el
@@ -1082,6 +1089,12 @@ Propuestas no construidas: `retain_backups_on_delete = var.environment == "prod"
 (dev y qa no conservarían respaldos al destruirse; necesita un `apply.yml` antes del destroy), y
 en `destroy-orphans.py` contrastar un `BackupRun` con `gcloud sql backups list` antes de llamarlo
 huérfano, con su caso en `selftest.sh`.
+Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar:
+`retain_backups_on_delete = var.environment == "prod"` en `modules/cloud-sql/main.tf`;
+`destroy-orphans.py --sql-backups` separa como "entrada atrasada" (sin hacer fallar) el `BackupRun`
+o `Backup` que la API de Cloud SQL ya no lista, y deja como huérfano el que sí lista o el que no
+pudo contrastar; `destroy.yml` pasa la lista de la API y escribe en el registro lo que quedaba en
+cada intento.
 
 **86. Bóveda de Backup and DR en el destroy.**
 Qué: con `enable_backup = true` (ejemplos de dev y qa), la bóveda tiene retención forzada de 30

@@ -5,6 +5,15 @@ locals {
   # En prod siempre REGIONAL (la validación de availability_type rechaza ZONAL en prod).
   availability_type = coalesce(var.availability_type, var.environment == "prod" ? "REGIONAL" : "ZONAL")
 
+  # Solo prod conserva sus respaldos al borrar la instancia. En dev y qa, Cloud SQL los borra con
+  # ella: un respaldo conservado es un huérfano del destroy de destroy.yml (pendientes 11 y 85).
+  # El cambio en una instancia que ya existe es una actualización en sitio: en google 6.50.0 el
+  # campo no lleva ForceNew y viaja en Instances.Update (resource_sql_database_instance.go).
+  # VERIFICAR-EN-APPLY: el plan de qa muestra "update in-place" solo con
+  # settings.retain_backups_on_delete de true a false, sin reemplazo y sin reinicio de la
+  # instancia; el de prod no muestra cambios.
+  retain_backups_on_delete = var.environment == "prod"
+
   # Banderas obligatorias (autenticación IAM y auditoría de PostgreSQL). Van como bloques fijos
   # en cada instancia; las adicionales con el mismo nombre se descartan para que no las reemplacen.
   # VERIFICAR-EN-APPLY: la API acepta pgaudit.log con varias clases separadas por coma
@@ -80,7 +89,7 @@ resource "google_sql_database_instance" "this" {
     disk_autoresize             = true
     disk_autoresize_limit       = var.disk_autoresize_limit_gb
     deletion_protection_enabled = var.deletion_protection
-    retain_backups_on_delete    = true
+    retain_backups_on_delete    = local.retain_backups_on_delete
     user_labels                 = var.labels
 
     # Encendida al crear. Terraform no la vuelve a imponer (lifecycle): con
@@ -231,16 +240,29 @@ resource "google_sql_database_instance" "replica" {
   # checkov:skip=CKV_GCP_14: Cloud SQL no admite respaldos automáticos en réplicas de lectura; los respalda la primaria y la réplica se promueve en una conmutación.
   for_each = var.enable_dr ? { dr = local.replica_name } : {}
 
-  project              = var.project_id
-  name                 = each.value
-  region               = var.dr_region
-  database_version     = var.database_version
-  master_instance_name = google_sql_database_instance.this.name
-  encryption_key_name  = var.dr_kms_key
-  deletion_protection  = var.deletion_protection
+  project             = var.project_id
+  name                = each.value
+  region              = var.dr_region
+  database_version    = var.database_version
+  encryption_key_name = var.dr_kms_key
+  deletion_protection = var.deletion_protection
+
+  # Conmutación a DR (promote_replica, runbook 04 paso 5): el proveedor promueve una réplica
+  # cuando instance_type pasa a CLOUD_SQL_INSTANCE y la configuración ya no trae
+  # master_instance_name ni replica_configuration (documentación de sql_database_instance,
+  # atributo instance_type; en google 6.50.0, checkPromoteConfigurationsAndUpdateDiff vacía los
+  # dos campos en el plan y el apply llama a Instances.PromoteReplica). Si ya se promovió con
+  # gcloud sql instances promote-replica, el refresh lee CLOUD_SQL_INSTANCE y no hay nada que
+  # promover. Sin promote_replica, master_instance_name con la primaria; quitarlo sin
+  # instance_type obligaría a reemplazar la instancia (ForceNewIf de master_instance_name).
+  # VERIFICAR-EN-APPLY (punto 24): después de promover con gcloud, el plan con promote_replica =
+  # true no reemplaza replica["dr"] (solo actualiza en sitio los respaldos, si acaso), y sin la
+  # promoción previa el apply la promueve.
+  master_instance_name = var.promote_replica ? null : google_sql_database_instance.this.name
+  instance_type        = var.promote_replica ? "CLOUD_SQL_INSTANCE" : null
 
   # Sin replica_configuration: failover_target no aplica a PostgreSQL (esquema del proveedor) y
-  # la promoción es manual (runbook de conmutación).
+  # la promoción la pide promote_replica (o el runbook con gcloud).
 
   settings {
     tier                        = var.sql_tier
@@ -251,6 +273,7 @@ resource "google_sql_database_instance" "replica" {
     disk_autoresize             = true
     disk_autoresize_limit       = var.disk_autoresize_limit_gb
     deletion_protection_enabled = var.deletion_protection
+    retain_backups_on_delete    = var.promote_replica ? local.retain_backups_on_delete : null
     user_labels                 = var.labels
 
     ip_configuration {
@@ -260,8 +283,27 @@ resource "google_sql_database_instance" "replica" {
       ssl_mode           = var.ssl_mode
     }
 
+    # Réplica: sin respaldos (Cloud SQL no los admite en réplicas de lectura). Promovida: Cloud
+    # SQL le configura respaldos ("When promoted, read replicas are automatically configured with
+    # backups", Manage read replicas) y el módulo le declara los mismos que a la primaria, con
+    # PITR, para que el plan no los apague. Con backup_plan_managed el plan de Backup and DR
+    # protege la primaria, no la promovida: aquí van siempre los valores del módulo.
+    # VERIFICAR-EN-APPLY (punto 24): qué respaldos y PITR deja la promoción y que este bloque los
+    # ajuste en sitio sin reiniciar la instancia.
     backup_configuration {
-      enabled = false
+      enabled                        = var.promote_replica
+      point_in_time_recovery_enabled = var.promote_replica
+      start_time                     = var.promote_replica ? var.backup_start_time : null
+      location                       = var.promote_replica ? var.backup_location : null
+      transaction_log_retention_days = var.promote_replica ? var.transaction_log_retention_days : null
+
+      dynamic "backup_retention_settings" {
+        for_each = var.promote_replica ? [1] : []
+        content {
+          retained_backups = var.retained_backups
+          retention_unit   = "COUNT"
+        }
+      }
     }
 
     maintenance_window {

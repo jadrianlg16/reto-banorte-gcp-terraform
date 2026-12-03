@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "sql#backup",
+    "name": "projects/example-landing-zone/backups/00000000-0000-4000-8000-0000000000a1",
+    "selfLink": "https://sqladmin.googleapis.com/v1/projects/example-landing-zone/backups/00000000-0000-4000-8000-0000000000a1",
+    "instance": "bnt-qa-data-sql-usc1",
+    "backupRun": "projects/example-landing-zone/instances/bnt-qa-data-sql-usc1/backupRuns/1764690000000",
+    "type": "AUTOMATED",
+    "backupKind": "SNAPSHOT",
+    "state": "SUCCESSFUL",
+    "location": "us",
+    "databaseVersion": "POSTGRES_16"
+  }
+]
