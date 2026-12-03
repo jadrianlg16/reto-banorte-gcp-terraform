@@ -380,6 +380,13 @@ respaldos y PITR; runbook 04, paso 5, con el camino por el pipeline. Marcadores:
 `promote_replica = true` no reemplaza `replica["dr"]`, y sin la promoción previa el apply la
 promueve) y `:291` (qué respaldos y PITR deja la promoción, y que el módulo los ajuste en sitio
 sin reiniciar la instancia).
+Verificado el 2026-12-03 con `gcloud sql instances promote-replica` y `apply.yml` 47080585140
+(`dr_active = true`, proyecto nuevo): la promoción duró 46 s (`PROMOTE_REPLICA` de 09:52:33Z a
+09:53:19Z, `gcloud sql operations list`); el plan de prod dio `Plan: 7 to add, 3 to change, 0 to
+destroy` con `replica["dr"] will be updated in-place` y el apply `7 added, 3 changed, 0
+destroyed`. Después, `gcloud sql instances list` da la instancia de `us-east4` como
+`CLOUD_SQL_INSTANCE` sin `MASTER_INSTANCE_NAME`. El ajuste en sitio fue una operación `UPDATE` de
+4 min (10:01:47Z a 10:05:45Z); si reinició la instancia no se midió (HYPOTHESIS que no).
 
 **25. Imagen de Cloud Run en un registro regional. Resuelto en el código (21 nov 2026).**
 Era: el ejemplo de prod usaba `us-central1-docker.pkg.dev/...`; con la región primaria caída, el
