@@ -23,11 +23,16 @@ locals {
   # las respuestas vuelvan por la VPN.
   cloud_dns_forwarding_range = "35.199.192.0/19"
 
+  # /16 de cada spoke, en orden de entorno. Se anuncian a on-premises (advertised_ranges) y son
+  # el origen de la regla de onprem-sim que deja entrar a las VM de los spokes (firewall.tf):
+  # la misma lista en los dos lados, así que lo que entra tiene ruta de vuelta.
+  spoke_supernet_ranges = [for env in sort(keys(var.spoke_supernets)) : var.spoke_supernets[env]]
+
   # Anuncios BGP personalizados hacia on-premises: el /16 del hub, el /16 de cada spoke y el
   # rango de reenvío de Cloud DNS.
   advertised_ranges = distinct(concat(
     [var.hub_supernet],
-    [for env in sort(keys(var.spoke_supernets)) : var.spoke_supernets[env]],
+    local.spoke_supernet_ranges,
     [local.cloud_dns_forwarding_range],
   ))
 }

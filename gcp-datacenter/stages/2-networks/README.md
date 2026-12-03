@@ -42,9 +42,12 @@ En el proyecto `project_id` (lo crea una persona; esta raíz no lo crea ni lo bo
   denegación por defecto de la entrada (prioridad 65000, con registro):
   - `<prefix>-common-net-fw-hub` en la VPC hub, **sin reglas `allow`** (el hub no tiene
     cargas).
-  - Con `simulate_onprem = true`, `<prefix>-common-net-fw-onprem-sim` en esa VPC: permite solo
+  - Con `simulate_onprem = true`, `<prefix>-common-net-fw-onprem-sim` en esa VPC: permite
     DNS (TCP/UDP 53) desde 35.199.192.0/19 y SSH por IAP (TCP 22 desde 35.235.240.0/20), para
-    probar el reenvío DNS con la VM DNS de `onprem-sim`.
+    probar el reenvío DNS con la VM DNS de `onprem-sim`. Con `onprem_dns_vm = true` agrega
+    `allow-spokes-dns-icmp`: DNS (TCP/UDP 53) e ICMP desde los /16 de `spoke_supernets` (los
+    mismos que el hub anuncia por BGP), para que una VM de un spoke llegue a la VM DNS por IP
+    privada (`ping`, `dig @<ip>`, Connectivity Tests). Sin la VM DNS la regla no existe.
 - DNS (módulo `dns`): zona de reenvío de `onprem_dns_domain` hacia `onprem_dns_servers` por la
   VPN (`forwarding_path = private`) y política de servidor con reenvío entrante y registro de
   consultas sobre la VPC hub. Con `simulate_onprem = true`, otra política
@@ -79,9 +82,9 @@ una de las cuatro reservadas de la subred.
   la denegación por defecto pasa a cada política, y lo que se delegaba lo decide la política de
   la VPC de destino, igual que antes. En los spokes solo pasan las verificaciones de salud
   hacia la etiqueta segura `lb_backend` (puertos `lb_backend_ports`) y el SSH por IAP hacia
-  `iap_ssh`; en `onprem-sim`, el DNS del reenvío y el SSH por IAP. La VPC hub no tenía política
-  de red y lo delegado terminaba en la denegación implícita de la VPC; su política nueva tampoco
-  permite nada. `VERIFICAR-EN-APPLY` (en `firewall.tf`): que la VPN y el reenvío DNS entrante
+  `iap_ssh`; en `onprem-sim`, el DNS del reenvío, el SSH por IAP y, con la VM DNS, DNS e ICMP
+  desde los spokes. La VPC hub no tenía política de red y lo delegado terminaba en la
+  denegación implícita de la VPC; su política nueva tampoco permite nada. `VERIFICAR-EN-APPLY` (en `firewall.tf`): que la VPN y el reenvío DNS entrante
   sigan funcionando con esa denegación.
 - **Servidor DNS de on-premises simulado.** Con `onprem_dns_vm = false` (por defecto) la VPC
   `onprem-sim` no tiene servidor DNS en `onprem_dns_servers`: la zona de reenvío queda creada
@@ -228,7 +231,7 @@ política de firewall de red global es HYPOTHESIS (`VERIFICAR-EN-APPLY`).
 | <a name="output_hub_network_self_link"></a> [hub\_network\_self\_link](#output\_hub\_network\_self\_link) | self\_link de la VPC hub, para el peering y las zonas de peering DNS de los spokes. |
 | <a name="output_hub_routers"></a> [hub\_routers](#output\_hub\_routers) | Mapa región → nombre del Cloud Router del hub. |
 | <a name="output_onprem_dns_vm"></a> [onprem\_dns\_vm](#output\_onprem\_dns\_vm) | VM DNS de prueba de onprem-sim: { name, zone, ip, record } (record: el nombre que responde, dns.<onprem\_dns\_domain>), o null sin onprem\_dns\_vm. |
-| <a name="output_onprem_sim_firewall_policy_id"></a> [onprem\_sim\_firewall\_policy\_id](#output\_onprem\_sim\_firewall\_policy\_id) | ID de la política de firewall de red de la VPC onprem-sim (DNS desde 35.199.192.0/19 e IAP), o null con simulate\_onprem = false. |
+| <a name="output_onprem_sim_firewall_policy_id"></a> [onprem\_sim\_firewall\_policy\_id](#output\_onprem\_sim\_firewall\_policy\_id) | ID de la política de firewall de red de la VPC onprem-sim (DNS desde 35.199.192.0/19, IAP y, con onprem\_dns\_vm, DNS e ICMP desde los spokes), o null con simulate\_onprem = false. |
 | <a name="output_onprem_sim_network_name"></a> [onprem\_sim\_network\_name](#output\_onprem\_sim\_network\_name) | Nombre de la VPC onprem-sim, o null con simulate\_onprem = false. |
 | <a name="output_spoke_supernets"></a> [spoke\_supernets](#output\_spoke\_supernets) | Mapa entorno → /16 del spoke que el hub anuncia a on-premises. Cada spoke comprueba que su spoke\_supernet coincida. |
 | <a name="output_vpn_dr_gateway_ip_addresses"></a> [vpn\_dr\_gateway\_ip\_addresses](#output\_vpn\_dr\_gateway\_ip\_addresses) | IP externas del gateway HA VPN de DR del hub, para configurar el equipo on-premises (vacía con enable\_vpn\_dr = false). Se conocen hasta el apply. |

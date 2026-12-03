@@ -231,7 +231,7 @@ run "hub_con_onprem_simulado" {
       jsonencode(module.firewall_onprem_sim[0].rules["allow-iap-ssh"].src_ip_ranges) == jsonencode(["35.235.240.0/20"]) &&
       jsonencode(module.firewall_onprem_sim[0].rules["allow-iap-ssh"].layer4_configs) == jsonencode([{ ip_protocol = "tcp", ports = ["22"] }])
     )
-    error_message = "onprem-sim debe tener una política de red que permita solo DNS desde 35.199.192.0/19 e SSH por IAP."
+    error_message = "Sin la VM DNS, onprem-sim debe tener una política de red que permita solo DNS desde 35.199.192.0/19 e SSH por IAP (sin allow-spokes-dns-icmp)."
   }
 
   # Zona de reenvío leída del recurso: servidores on-premises y visible desde la VPC hub.
@@ -326,6 +326,59 @@ run "hub_con_vm_dns" {
       output.onprem_dns_vm.record == "dns.corp.example.com.",
     ])
     error_message = "La VM DNS lleva las etiquetas de la raíz y la salida onprem_dns_vm dice qué nombre responde."
+  }
+
+  # Con la VM DNS, las VM de los spokes llegan a ella por IP privada: DNS (TCP y UDP 53) e ICMP
+  # desde los /16 de spoke_supernets, sin tocar las dos reglas de siempre ni la denegación.
+  assert {
+    condition = alltrue([
+      toset(keys(module.firewall_onprem_sim[0].rules)) == toset(["allow-dns-forwarding", "allow-iap-ssh", "allow-spokes-dns-icmp"]),
+      module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].action == "allow",
+      module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].direction == "INGRESS",
+      module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].priority == 1020,
+      module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].enable_logging == true,
+      # El proveedor guarda los orígenes como conjunto: el orden no cuenta.
+      toset(module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].src_ip_ranges) == toset(["10.10.0.0/16", "10.20.0.0/16", "10.30.0.0/16"]),
+      length(module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].src_ip_ranges) == 3,
+      length(module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].dest_ip_ranges) == 0,
+      length(module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].target_secure_tags) == 0,
+      jsonencode(module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].layer4_configs) == jsonencode([
+        { ip_protocol = "tcp", ports = ["53"] },
+        { ip_protocol = "udp", ports = ["53"] },
+        { ip_protocol = "icmp", ports = [] },
+      ]),
+      jsonencode(module.firewall_onprem_sim[0].rules["allow-dns-forwarding"].src_ip_ranges) == jsonencode(["35.199.192.0/19"]),
+      jsonencode(module.firewall_onprem_sim[0].rules["allow-iap-ssh"].src_ip_ranges) == jsonencode(["35.235.240.0/20"]),
+      module.firewall_onprem_sim[0].default_deny_rules["ingress"].priority == 65000,
+    ])
+    error_message = "Con onprem_dns_vm, onprem-sim debe permitir DNS (TCP y UDP 53) e ICMP desde los /16 de spoke_supernets (allow-spokes-dns-icmp, prioridad 1020), además de las reglas de siempre."
+  }
+
+  # Lo que entra desde un spoke tiene ruta de vuelta: cada origen de la regla es un rango que el
+  # hub anuncia a onprem-sim por BGP.
+  assert {
+    condition = alltrue([
+      for c in module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].src_ip_ranges : contains(output.bgp_advertised_ranges, c)
+    ])
+    error_message = "Cada origen de allow-spokes-dns-icmp debe estar entre los rangos que el hub anuncia por BGP (si no, la respuesta de la VM DNS no vuelve)."
+  }
+}
+
+# Los orígenes salen de spoke_supernets, no de una lista fija: con solo prod, solo su /16.
+run "hub_con_vm_dns_solo_prod" {
+  command = plan
+
+  variables {
+    onprem_dns_vm   = true
+    spoke_supernets = { prod = "10.30.0.0/16" }
+  }
+
+  assert {
+    condition = (
+      jsonencode(module.firewall_onprem_sim[0].rules["allow-spokes-dns-icmp"].src_ip_ranges) == jsonencode(["10.30.0.0/16"]) &&
+      toset(output.bgp_advertised_ranges) == toset(["10.0.0.0/16", "10.30.0.0/16", "35.199.192.0/19"])
+    )
+    error_message = "allow-spokes-dns-icmp y los anuncios BGP deben seguir a spoke_supernets."
   }
 }
 

@@ -1,6 +1,9 @@
 # Prueba de la raíz 1-base sin GCP: mock_provider, override_data del estado de 0-bootstrap (con
 # la forma de su tabla de interfaces en el ADR 0029) y command = plan.
 
+# time_sleep (esperas entre las tandas de cuentas de ejecución): simulado, sin esperar.
+mock_provider "time" {}
+
 mock_provider "google" {
   mock_data "google_storage_project_service_account" {
     defaults = {
@@ -184,11 +187,11 @@ run "plan_con_valores_de_ejemplo" {
   assert {
     condition = alltrue([
       # 3 entornos × 1 aplicación × 4 usos, más la cuenta del apagado en dev y qa.
-      length(google_service_account.runtime) == 14,
+      length(local.runtime_service_accounts) == 14,
       google_service_account.runtime["prod/app/gke_nodes"].account_id == "bnt-prod-app-gke-nodes",
       google_service_account.runtime["prod/app/gke_nodes"].project == "example-project-id",
-      google_service_account.runtime["dev/app/scheduler"].account_id == "bnt-dev-app-sched",
-      !contains(keys(google_service_account.runtime), "prod/app/scheduler"),
+      google_service_account.runtime_scheduler["dev/app/scheduler"].account_id == "bnt-dev-app-sched",
+      !contains(keys(local.runtime_service_accounts), "prod/app/scheduler"),
       output.runtime_service_accounts["qa"]["app"] == {
         gke_nodes = "bnt-qa-app-gke-nodes@example-project-id.iam.gserviceaccount.com"
         mig       = "bnt-qa-app-mig@example-project-id.iam.gserviceaccount.com"
@@ -199,6 +202,32 @@ run "plan_con_valores_de_ejemplo" {
       !contains(keys(output.runtime_service_accounts["prod"]["app"]), "scheduler"),
     ])
     error_message = "1-base crea <prefix>-<env>-<app>-<uso> por entorno y aplicación (sched solo en dev y qa) y publica sus correos."
+  }
+  # Punto 28 (429 de cuentas creadas por minuto): una tanda por uso, en este orden, con 60 s de
+  # espera antes de cada tanda después de la primera. Con una aplicación ninguna tanda pasa de 4
+  # cuentas (las que pasaron por minuto en la ejecución 46929070967) y entre todas están todas.
+  assert {
+    condition = alltrue([
+      local.runtime_account_batches == ["gke_nodes", "mig", "run", "workload", "scheduler"],
+      toset(keys(google_service_account.runtime)) == toset(["dev/app/gke_nodes", "qa/app/gke_nodes", "prod/app/gke_nodes"]),
+      toset(keys(google_service_account.runtime_mig)) == toset(["dev/app/mig", "qa/app/mig", "prod/app/mig"]),
+      toset(keys(google_service_account.runtime_run)) == toset(["dev/app/run", "qa/app/run", "prod/app/run"]),
+      toset(keys(google_service_account.runtime_workload)) == toset(["dev/app/workload", "qa/app/workload", "prod/app/workload"]),
+      toset(keys(google_service_account.runtime_scheduler)) == toset(["dev/app/scheduler", "qa/app/scheduler"]),
+      alltrue([for b in values(local.runtime_accounts_by_batch) : length(b) <= 4]),
+      sum([for b in values(local.runtime_accounts_by_batch) : length(b)]) == length(local.runtime_accounts),
+    ])
+    error_message = "Las cuentas de ejecución van en cinco tandas por uso (gke_nodes, mig, run, workload, scheduler), sin repetir ni dejar fuera ninguna."
+  }
+  assert {
+    condition = alltrue([
+      alltrue([for s in [time_sleep.runtime_before_mig, time_sleep.runtime_before_run, time_sleep.runtime_before_workload, time_sleep.runtime_before_scheduler] : s.create_duration == "60s"]),
+      time_sleep.runtime_before_mig.triggers["accounts"] == "dev/app/mig,prod/app/mig,qa/app/mig",
+      time_sleep.runtime_before_run.triggers["accounts"] == "dev/app/run,prod/app/run,qa/app/run",
+      time_sleep.runtime_before_workload.triggers["accounts"] == "dev/app/workload,prod/app/workload,qa/app/workload",
+      time_sleep.runtime_before_scheduler.triggers["accounts"] == "dev/app/scheduler,qa/app/scheduler",
+    ])
+    error_message = "Antes de cada tanda después de la primera hay una espera de 60 s que se repite si la tanda recibe cuentas nuevas."
   }
   assert {
     condition = alltrue([
@@ -601,9 +630,16 @@ run "con_enlace_de_workload_identity" {
   }
   assert {
     condition = alltrue([
-      length(google_service_account.runtime) == 26,
-      google_service_account.runtime["dev/pagos/scheduler"].account_id == "bnt-dev-pagos-sched",
-      !contains(keys(google_service_account.runtime), "qa/app/scheduler"),
+      length(local.runtime_service_accounts) == 26,
+      google_service_account.runtime_scheduler["dev/pagos/scheduler"].account_id == "bnt-dev-pagos-sched",
+      !contains(keys(local.runtime_service_accounts), "qa/app/scheduler"),
+      # Con una segunda aplicación, las cuentas de app siguen en el mismo recurso (su tanda depende
+      # solo del uso): agregar una aplicación no reemplaza cuentas existentes.
+      google_service_account.runtime["prod/app/gke_nodes"].account_id == "bnt-prod-app-gke-nodes",
+      google_service_account.runtime_mig["dev/app/mig"].account_id == "bnt-dev-app-mig",
+      google_service_account.runtime_workload["qa/app/workload"].account_id == "bnt-qa-app-workload",
+      length(google_service_account.runtime_mig) == 6,
+      time_sleep.runtime_before_mig.triggers["accounts"] == "dev/app/mig,dev/pagos/mig,prod/app/mig,prod/pagos/mig,qa/app/mig,qa/pagos/mig",
       output.runtime_service_accounts["prod"]["pagos"]["workload"] == "bnt-prod-pagos-workload@example-project-id.iam.gserviceaccount.com",
       # Los secretos son del entorno: las dos aplicaciones de prod leen los mismos.
       contains(keys(google_secret_manager_secret_iam_member.runtime), "prod/pagos/run/api-key"),

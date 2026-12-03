@@ -144,7 +144,7 @@ variable "enable_dr" {
 }
 
 variable "dr_active" {
-  description = "Conmutación a DR: crea el cómputo (GKE, MIG, Cloud Run) también en dr_region y apunta los backends de los balanceadores a esa región. Exige enable_dr. La promoción de la réplica de Cloud SQL es un paso del runbook, no de Terraform."
+  description = "Conmutación a DR: crea el cómputo (GKE, MIG, Cloud Run) también en dr_region, apunta los backends de los balanceadores a esa región y declara promovida la réplica de Cloud SQL (promote_replica del módulo cloud-sql): si ya se promovió con gcloud (runbook 04, paso 3) el plan no la reemplaza, y si no, el apply la promueve (no se deshace). Exige enable_dr. Volver a false después de promover propone reemplazar la instancia de DR: primero la reconciliación de la reversión del runbook 04."
   type        = bool
   default     = false
   nullable    = false
@@ -285,14 +285,10 @@ variable "gke_node_pools" {
 }
 
 variable "gke_authenticator_security_group" {
-  description = "Grupo raíz de Google Groups for RBAC del clúster (gke-security-groups@<dominio>). Obligatorio con enable_gke."
+  description = "Grupo raíz de Google Groups for RBAC del clúster (gke-security-groups@<dominio>). Opcional: null (por defecto) crea el clúster sin Google Groups for RBAC, como en un proyecto sin organización (la función exige Google Workspace o Cloud Identity); si se da, debe tener esa forma."
   type        = string
   default     = null
 
-  validation {
-    condition     = !var.enable_gke || var.gke_authenticator_security_group != null
-    error_message = "enable_gke = true exige gke_authenticator_security_group."
-  }
   validation {
     condition     = var.gke_authenticator_security_group == null || can(regex("^gke-security-groups@[a-z0-9.-]+\\.[a-z]{2,}$", coalesce(var.gke_authenticator_security_group, "x")))
     error_message = "gke_authenticator_security_group debe ser gke-security-groups@<dominio>."
@@ -496,7 +492,7 @@ variable "sql_tier" {
 }
 
 variable "sql_instance_name" {
-  description = "Parte <recurso> del nombre de la instancia de Cloud SQL: <prefix>-<environment>-data-<sql_instance_name>-<región>. Por defecto sql. En el proyecto único el destroy de un entorno ya no borra el proyecto, y el nombre de una instancia borrada no se puede reutilizar de inmediato (HYPOTHESIS: hasta una semana, según la documentación de Cloud SQL): para volver a crear el entorno antes, se cambia (por ejemplo sql2)."
+  description = "Parte <recurso> del nombre de la instancia de Cloud SQL: <prefix>-<environment>-data-<sql_instance_name>-<región>. Por defecto sql. El nombre de una instancia borrada se puede reutilizar de inmediato (documentación de Cloud SQL, Delete instances: https://docs.cloud.google.com/sql/docs/postgres/delete-instance, consultada el 2026-12-03), así que volver a crear el entorno después de un destroy no obliga a cambiarlo; cambiarlo (por ejemplo sql2) solo distingue la instancia nueva de la borrada."
   type        = string
   default     = "sql"
   nullable    = false

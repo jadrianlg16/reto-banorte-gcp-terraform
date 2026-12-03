@@ -376,6 +376,56 @@ run "prod_operacion_normal" {
   }
 }
 
+# Guion de arranque del MIG (compute.tf, files/mig-startup.sh): sin él la imagen no sirve HTTP y
+# la autocuración recrea la VM sin fin. Con los valores por defecto de mig_http_port (80) y
+# mig_health_check_path (/healthz), los mismos de la verificación de salud del módulo.
+run "prod_mig_con_guion_de_arranque" {
+  command = plan
+
+  assert {
+    condition     = keys(module.mig) == ["primary"] && keys(local.mig_metadata) == ["startup-script"]
+    error_message = "El MIG debe recibir metadata con startup-script (y nada más: el módulo fija los metadatos endurecidos)."
+  }
+  assert {
+    condition = (
+      startswith(local.mig_metadata["startup-script"], "#!/bin/bash\n") &&
+      !strcontains(local.mig_metadata["startup-script"], "\r") &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HTTP_PORT='80'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HEALTH_PATH='/healthz'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "PORT = 80\n") &&
+      strcontains(local.mig_metadata["startup-script"], "HEALTH_PATH = \"/healthz\"\n")
+    )
+    error_message = "El guion de arranque debe ser bash con fin de línea LF y servir la verificación de salud en mig_http_port y mig_health_check_path."
+  }
+  assert {
+    condition = (
+      strcontains(local.mig_metadata["startup-script"], "bnt-mig-health.service") &&
+      strcontains(local.mig_metadata["startup-script"], "apt_install dnsutils")
+    )
+    error_message = "El guion debe levantar el servicio systemd bnt-mig-health e intentar instalar dnsutils."
+  }
+}
+
+run "prod_mig_guion_con_puerto_y_ruta_propios" {
+  command = plan
+
+  variables {
+    mig_http_port         = 8080
+    mig_health_check_path = "/salud"
+  }
+
+  assert {
+    condition = (
+      module.mig["primary"].named_ports["http"] == 8080 &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HTTP_PORT='8080'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "readonly HEALTH_PATH='/salud'\n") &&
+      strcontains(local.mig_metadata["startup-script"], "PORT = 8080\n") &&
+      strcontains(local.mig_metadata["startup-script"], "HEALTH_PATH = \"/salud\"\n")
+    )
+    error_message = "El guion de arranque debe usar el mismo puerto y la misma ruta que la verificación de salud del MIG."
+  }
+}
+
 # Conmutación con los NEG del clúster de DR ya declarados (paso 6 del runbook 04). Los grupos del
 # MIG y de Cloud Run tienen valores fijos por región para comprobar qué grupo usa cada backend.
 run "prod_conmutacion_a_dr" {
@@ -1175,6 +1225,71 @@ run "gke_dr_sin_enlace_del_cluster_de_dr" {
     condition     = output.gke_cluster_names["us-east4"] == "bnt-prod-app-gke-dr" && keys(output.gke_workload_identity_member) == ["primary"]
     error_message = "Sin el enlace del clúster de DR el clúster se planea igual y la salida solo tiene primary."
   }
+}
+
+# Proyecto sin organización (sin Google Workspace ni Cloud Identity): GKE se enciende sin
+# Google Groups for RBAC (gke_authenticator_security_group = null) y con el pool mínimo de la
+# prueba gratuita (un nodo e2-standard-2 por zona). El módulo omite authenticator_groups_config
+# (lo comprueba la prueba del módulo gke).
+run "gke_sin_grupo_de_rbac" {
+  command = plan
+
+  variables {
+    gke_authenticator_security_group = null
+    gke_node_pools = {
+      general = {
+        machine_type   = "e2-standard-2"
+        min_node_count = 1
+        max_node_count = 1
+        disk_size_gb   = 30
+      }
+    }
+  }
+
+  assert {
+    condition     = output.gke_cluster_names == { "us-central1" = "bnt-prod-app-gke" }
+    error_message = "Sin grupo de Google Groups for RBAC el clúster primario se planea igual."
+  }
+  assert {
+    condition = (
+      module.gke["primary"].node_pools["general"].name == "bnt-prod-app-np-general" &&
+      module.gke["primary"].node_pools["general"].min_node_count == 1 &&
+      module.gke["primary"].node_pools["general"].max_node_count == 1
+    )
+    error_message = "El pool mínimo (1 nodo por zona) llega al módulo gke."
+  }
+}
+
+# Lo mismo con la conmutación a DR (dr_active): los dos clústeres, sin grupo.
+run "gke_sin_grupo_de_rbac_con_conmutacion" {
+  command = plan
+
+  variables {
+    dr_active                        = true
+    enable_mig                       = false
+    enable_cloud_run                 = false
+    enable_internal_lb               = false
+    lb_backend_paths                 = {}
+    gke_authenticator_security_group = null
+    gke_lb_negs = {
+      primary = ["projects/example-lz/zones/us-central1-a/networkEndpointGroups/k8s1-web"]
+    }
+  }
+
+  assert {
+    condition     = output.gke_cluster_names == { "us-central1" = "bnt-prod-app-gke", "us-east4" = "bnt-prod-app-gke-dr" }
+    error_message = "Con dr_active y sin grupo se planean el clúster primario y el de DR."
+  }
+}
+
+run "rechaza_grupo_de_rbac_mal_formado" {
+  command = plan
+
+  variables {
+    gke_authenticator_security_group = "rbac@example.com"
+  }
+
+  expect_failures = [var.gke_authenticator_security_group]
 }
 
 # Un puerto dentro de un rango de lb_backend_ports del spoke está cubierto.

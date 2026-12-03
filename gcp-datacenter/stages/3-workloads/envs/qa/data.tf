@@ -13,11 +13,13 @@ module "cloud_sql" {
   dr_region          = var.dr_region
   region_short_codes = var.region_codes
 
-  # Con enable_dr: réplica de lectura en dr_region cifrada con la llave sql de esa región.
-  # Promoverla durante una conmutación es un paso del runbook de DR, no de Terraform.
-  enable_dr  = var.enable_dr
-  kms_key    = local.kms_key_ids[var.primary_region]["sql"]
-  dr_kms_key = var.enable_dr ? local.kms_key_ids[var.dr_region]["sql"] : null
+  # Con enable_dr: réplica de lectura en dr_region cifrada con la llave sql de esa región. Con
+  # dr_active (conmutación, runbook 04) la réplica se declara promovida: si ya se promovió con
+  # gcloud, el plan no la reemplaza; si no, el apply la promueve (punto 24).
+  enable_dr       = var.enable_dr
+  promote_replica = var.dr_active
+  kms_key         = local.kms_key_ids[var.primary_region]["sql"]
+  dr_kms_key      = var.enable_dr ? local.kms_key_ids[var.dr_region]["sql"] : null
 
   sql_tier         = var.sql_tier
   database_version = var.sql_database_version

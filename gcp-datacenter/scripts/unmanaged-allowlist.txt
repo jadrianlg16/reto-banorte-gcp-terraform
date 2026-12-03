@@ -84,3 +84,14 @@
 # ejemplo cloud-run-source-deploy, que crea `gcloud run deploy --source`) sigue saliendo como no
 # administrado.
 ^artifactregistry\.googleapis\.com/DockerImage projects/[0-9]+/locations/[a-z0-9-]+/repositories/[a-z0-9-]+/dockerImages/[^ /]+( |$)  # imágenes publicadas por CI o por una persona (runbook 02); el repositorio no se permite
+
+# Imagen de VM propia del proyecto para el MIG de prod (mig_image de 3-workloads/envs/prod). La
+# crea una persona con `gcloud compute images create bnt-prod-app-base-v1
+# --source-image-family=debian-12 --source-image-project=debian-cloud --family=bnt-app-base`
+# (plan de la noche del 2026-12-02, paso U2): en prueba gratuita no hay imágenes endurecidas de
+# Marketplace y la validación de compute-mig rechaza las imágenes públicas. No es una imagen CIS.
+# Solo esa imagen, por su nombre exacto (la familia no viene en el nombre de Cloud Asset): otra
+# imagen, o una versión nueva, sale como no administrada hasta que se agregue aquí con su motivo.
+# HIPÓTESIS: que Cloud Asset la liste como compute.googleapis.com/Image con
+# projects/<número>/global/images/<nombre> (sin comprobar en el proyecto real).
+^compute\.googleapis\.com/Image projects/[0-9]+/global/images/bnt-prod-app-base-v1( |$)  # imagen de VM del MIG de prod copiada de Debian 12 a mano (familia bnt-app-base; plan del 2026-12-02, paso U2)

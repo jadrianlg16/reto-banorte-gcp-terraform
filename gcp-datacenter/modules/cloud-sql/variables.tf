@@ -89,6 +89,18 @@ variable "enable_dr" {
   default     = false
 }
 
+variable "promote_replica" {
+  description = "Conmutación a DR (runbook 04): la réplica de dr_region pasa a ser una instancia independiente (instance_type = CLOUD_SQL_INSTANCE, sin master_instance_name) con respaldos y PITR como la primaria. Si la réplica ya se promovió con gcloud sql instances promote-replica, el plan la reconoce sin reemplazarla; si no, el apply la promueve, y eso no se deshace. Exige enable_dr."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.promote_replica || var.enable_dr
+    error_message = "promote_replica = true exige enable_dr = true: sin réplica no hay nada que promover."
+  }
+}
+
 variable "allow_scheduled_stop" {
   description = "Permite que la primaria esté detenida (activation_policy NEVER) por el apagado fuera de horario de dev y qa (módulo off-hours-shutdown, ADR 0028). Con false, un plan con la instancia detenida falla. Se rechaza en prod y con enable_dr (una réplica de lectura no se puede detener)."
   type        = bool

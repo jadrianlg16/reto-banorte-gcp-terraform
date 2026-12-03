@@ -288,6 +288,81 @@ run "exige_configuracion_de_la_especificacion" {
     condition     = google_container_cluster.this.deletion_protection == true
     error_message = "En prod la protección contra borrado debe estar activa."
   }
+  # Google Groups for RBAC con el grupo dado.
+  assert {
+    condition     = length(google_container_cluster.this.authenticator_groups_config) == 1 && google_container_cluster.this.authenticator_groups_config[0].security_group == "gke-security-groups@example.com"
+    error_message = "Con authenticator_security_group el clúster debe llevar authenticator_groups_config con ese grupo."
+  }
+  # Postura de seguridad básica sin el escaneo de vulnerabilidades del SO, ya retirado por Google.
+  assert {
+    condition     = google_container_cluster.this.security_posture_config[0].mode == "BASIC" && google_container_cluster.this.security_posture_config[0].vulnerability_mode == "VULNERABILITY_DISABLED"
+    error_message = "security_posture_config debe ser BASIC con VULNERABILITY_DISABLED."
+  }
+}
+
+# Proyecto sin organización: sin Google Workspace ni Cloud Identity no hay grupo
+# gke-security-groups@<dominio>; el clúster se crea sin Google Groups for RBAC y el resto de la
+# configuración de la especificación no cambia.
+run "sin_grupo_de_rbac_omite_authenticator_groups_config" {
+  command = plan
+
+  variables {
+    authenticator_security_group = null
+    gke_node_pools = {
+      general = {
+        machine_type   = "e2-standard-2"
+        min_node_count = 1
+        max_node_count = 1
+        disk_size_gb   = 30
+      }
+    }
+  }
+
+  assert {
+    condition     = length(google_container_cluster.this.authenticator_groups_config) == 0
+    error_message = "Sin authenticator_security_group el clúster no debe llevar authenticator_groups_config."
+  }
+  assert {
+    condition = (
+      google_container_cluster.this.private_cluster_config[0].enable_private_nodes &&
+      google_container_cluster.this.workload_identity_config[0].workload_pool == "example-prod-app.svc.id.goog" &&
+      google_container_cluster.this.binary_authorization[0].evaluation_mode == "PROJECT_SINGLETON_POLICY_ENFORCE" &&
+      google_container_cluster.this.database_encryption[0].key_name == var.kms_key &&
+      google_container_cluster.this.deletion_protection
+    )
+    error_message = "Sin grupo siguen los nodos privados, Workload Identity, Binary Authorization, CMEK y la protección contra borrado de prod."
+  }
+  assert {
+    condition = (
+      google_container_node_pool.this["general"].node_config[0].machine_type == "e2-standard-2" &&
+      google_container_node_pool.this["general"].node_config[0].disk_size_gb == 30 &&
+      google_container_node_pool.this["general"].autoscaling[0].min_node_count == 1 &&
+      google_container_node_pool.this["general"].autoscaling[0].max_node_count == 1 &&
+      google_container_node_pool.this["general"].initial_node_count == 1
+    )
+    error_message = "El pool mínimo de la prueba gratuita (un e2-standard-2 por zona, disco de 30 GB) llega al pool."
+  }
+}
+
+run "rechaza_grupo_de_rbac_mal_formado" {
+  command = plan
+
+  variables {
+    authenticator_security_group = "rbac@example.com"
+  }
+
+  expect_failures = [var.authenticator_security_group]
+}
+
+# El pool por defecto (se borra al crear el clúster) usa disco chico para no gastar la cuota de
+# SSD_TOTAL_GB de la región mientras existe.
+run "pool_por_defecto_con_disco_chico" {
+  command = plan
+
+  assert {
+    condition     = google_container_cluster.this.node_config[0].disk_size_gb == 20 && google_container_cluster.this.remove_default_node_pool
+    error_message = "El pool por defecto debe crearse con disco de 20 GB y eliminarse."
+  }
 }
 
 run "prod_no_puede_apagar_la_proteccion_contra_borrado" {

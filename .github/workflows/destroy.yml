@@ -28,7 +28,10 @@
 # proyecto y scripts/destroy-orphans.py falla si queda algo del entorno (etiqueta env, nombre que
 # contiene <prefix>-<env>- o restos de GKE asociados por red, clúster o namespace) que no
 # conserve 1-base ni administre todavía un estado. Los restos de GKE sin entorno reconocible
-# salen como aviso en el resumen, sin hacer fallar el trabajo.
+# salen como aviso en el resumen, sin hacer fallar el trabajo. Un respaldo de Cloud SQL
+# (BackupRun o Backup) se contrasta antes con `gcloud sql backups list`: si la API ya no lo
+# lista, es una entrada atrasada del índice y sale aparte, sin hacer fallar el trabajo. Cada
+# intento escribe en el registro lo que quedaba.
 #
 # Comparte el grupo de concurrencia de apply.yml: nunca corren a la vez. El siguiente apply.yml
 # (push a main o manual) vuelve a crear lo destruido. Para que no lo recree: agregar el entorno a
@@ -137,7 +140,8 @@ jobs:
 
   # Huérfanos: lo que quede del entorno en el proyecto después del destroy. Corre si las cargas
   # se destruyeron y la red se destruyó o no se pidió. Solo lee (cuenta de lectura: objectViewer
-  # en el bucket de estado y cloudasset.viewer en el proyecto, ADR 0029 §3).
+  # en el bucket de estado, cloudasset.viewer en el proyecto y viewer, que trae
+  # cloudsql.backupRuns.list para la lista de respaldos de Cloud SQL; ADR 0029 §3).
   orphans:
     name: ${{ inputs.entorno }} / huérfanos (Cloud Asset)
     if: ${{ !cancelled() && vars.GCP_ENABLED == 'true' && github.ref == 'refs/heads/main' && (inputs.entorno == 'dev' || inputs.entorno == 'qa') && needs.workloads.result == 'success' && (needs.networks.result == 'success' || (needs.networks.result == 'skipped' && !inputs.incluir_red)) }}
@@ -211,7 +215,8 @@ jobs:
           PROJECT_NUMBER: ${{ steps.project.outputs.number }}
         run: |
           assets="${RUNNER_TEMP}/assets.json"
-          args=(--env "${ENV_NAME}" --prefix "${PREFIX}" --project "${PROJECT_ID}" --project-number "${PROJECT_NUMBER}" --assets "${assets}")
+          backups="${RUNNER_TEMP}/sql-backups.json"
+          args=(--env "${ENV_NAME}" --prefix "${PREFIX}" --project "${PROJECT_ID}" --project-number "${PROJECT_NUMBER}" --assets "${assets}" --sql-backups "${backups}")
           for s in "${RUNNER_TEMP}"/states/*; do
             args+=(--state "${s}")
           done
@@ -224,14 +229,24 @@ jobs:
             gcloud asset search-all-resources --scope="projects/${PROJECT_ID}" --format=json \
               --read-mask="name,assetType,project,displayName,description,labels,state,additionalAttributes,versionedResources" \
               > "${assets}"
+            # La API viva de Cloud SQL (todos los respaldos del proyecto, también los conservados de
+            # instancias borradas; permiso cloudsql.backupRuns.list, que trae roles/viewer): un
+            # BackupRun o Backup que Cloud Asset lista y la API no, es una entrada atrasada del
+            # índice y no hace fallar. Si la lista falla, el script no tiene contra qué comparar y
+            # los cuenta como huérfanos (resultado conservador).
+            if ! gcloud sql backups list --project="${PROJECT_ID}" --format=json > "${backups}" 2> "${RUNNER_TEMP}/sql-backups.err"; then
+              echo "::warning::gcloud sql backups list falló; los respaldos de Cloud SQL del entorno se cuentan como huérfanos: $(head -c 500 "${RUNNER_TEMP}/sql-backups.err" | tr '\n' ' ')"
+              rm -f "${backups}"
+            fi
+            echo "--- Intento ${i} de ${ORPHAN_ATTEMPTS} ($(date -u +%H:%M:%SZ)) ---"
             set +e
-            python3 scripts/destroy-orphans.py "${args[@]}" > /dev/null
+            python3 scripts/destroy-orphans.py "${args[@]}"
             code=$?
             set -e
             if [ "${code}" -ne 1 ] || [ "${i}" -ge "${ORPHAN_ATTEMPTS}" ]; then
               break
             fi
-            echo "Intento ${i} de ${ORPHAN_ATTEMPTS}: quedan recursos; se vuelve a listar en ${ORPHAN_WAIT_SECONDS} s."
+            echo "Intento ${i} de ${ORPHAN_ATTEMPTS}: quedan recursos (lista de arriba); se vuelve a listar en ${ORPHAN_WAIT_SECONDS} s."
             sleep "${ORPHAN_WAIT_SECONDS}"
           done
           {

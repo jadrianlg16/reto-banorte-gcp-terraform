@@ -102,28 +102,36 @@ func optionalOutput(t *testing.T, ctx context.Context, opts *terraform.Options, 
 
 // optionalFromOutputs es la decisión de optionalOutput sobre las salidas ya leídas de dir.
 func optionalFromOutputs(all map[string]any, key, dir string) (string, bool, error) {
-	v, present := all[key]
-	if !present {
-		if len(all) == 0 {
-			return "", false, fmt.Errorf("salida %s: %s no tiene ninguna salida (¿estado vacío?)", key, dir)
-		}
-		declared, err := declaresOutput(dir, key)
-		switch {
-		case err != nil:
-			return "", false, fmt.Errorf("salida %s: %w", key, err)
-		case !declared:
-			return "", false, fmt.Errorf("salida %s: %s no la declara", key, dir)
-		}
-		return "", false, nil
-	}
-	if v == nil {
-		return "", false, nil
+	v, err := outputValue(all, key, dir)
+	if err != nil || v == nil {
+		return "", false, err
 	}
 	s, ok := v.(string)
 	if !ok || s == "" {
 		return "", false, fmt.Errorf("salida %s: se esperaba texto y llegó %v", key, v)
 	}
 	return s, true, nil
+}
+
+// outputValue devuelve el valor de la salida key de las salidas ya leídas de dir, o nil si es
+// null: presente con null, o ausente del estado y declarada por la raíz (Terraform no guarda las
+// salidas null). Un estado sin salidas o una salida que la raíz no declara son un error.
+func outputValue(all map[string]any, key, dir string) (any, error) {
+	v, present := all[key]
+	if present {
+		return v, nil
+	}
+	if len(all) == 0 {
+		return nil, fmt.Errorf("salida %s: %s no tiene ninguna salida (¿estado vacío?)", key, dir)
+	}
+	declared, err := declaresOutput(dir, key)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("salida %s: %w", key, err)
+	case !declared:
+		return nil, fmt.Errorf("salida %s: %s no la declara", key, dir)
+	}
+	return nil, nil
 }
 
 // declaresOutput dice si algún .tf de dir declara `output "<key>"`.
@@ -197,7 +205,7 @@ func sqlPrivateIP(t *testing.T, ctx context.Context, conn string) (string, error
 // error al leer una salida o al describir un recurso habilitado falla la prueba. Todas las
 // pruebas se crean en el proyecto único (ADR 0029), el de la red de dev.
 //
-// Salidas que lee: del hub (2-networks) onprem_sim_network_name; del spoke de dev
+// Salidas que lee: del hub (2-networks) onprem_sim_network_name y onprem_dns_vm; del spoke de dev
 // (2-networks/envs/dev) network_self_link y subnets; de las cargas de dev
 // (3-workloads/envs/dev) sql_instance_connection_name y lb_ip_address; del spoke de prod, si se
 // aplicó, network_self_link y subnets.
@@ -272,27 +280,31 @@ func buildConnectivityChecks(t *testing.T, ctx context.Context, runs map[string]
 		}
 	}
 
-	// 3) dev → on-premises (VPC onprem-sim por la HA VPN del hub). El firewall de onprem-sim
-	// puede descartar el paquete; lo que se exige es que la ruta exista (pendiente 6 de §12).
-	// La VPC onprem-sim vive en el mismo proyecto que todo lo demás (ADR 0029).
-	sim, ok, err := optionalOutput(t, ctx, hub.opts, "onprem_sim_network_name")
-	switch {
-	case err != nil:
-		t.Errorf("dev → on-premises: %v", err)
-	case !ok:
-		t.Logf("dev → on-premises: omitida, onprem_sim_network_name es null (simulate_onprem = false)")
-	default:
-		onpremIP := helpers.Getenv("TEST_E2E_ONPREM_IP", "192.168.0.10")
-		checks = append(checks, connectivityCheck{
-			name:    "e2e-" + runID + "-dev-onprem",
-			project: project,
-			args: append(append([]string{}, srcArgs...),
-				"--destination-ip-address="+onpremIP, "--destination-port=22", "--protocol=TCP",
-				"--destination-network=projects/"+project+"/global/networks/"+sim,
-				"--destination-project="+project),
-			expect:    expectRouted,
-			rationale: "las rutas BGP del hub llegan al spoke por el peering (sin descarte por ruta)",
-		})
+	// 3) dev → on-premises (VPC onprem-sim por la HA VPN del hub; vive en el mismo proyecto que
+	// todo lo demás, ADR 0029). El destino lo decide la salida onprem_dns_vm del hub
+	// (onpremChecks): con la VM DNS de prueba, su IP en TCP y UDP 53 con REACHABLE; sin ella,
+	// TEST_E2E_ONPREM_IP en TCP 22, donde solo se exige la ruta (pendiente 6 de §12).
+	if hubOut, err := terraform.OutputAllContextE(t, ctx, hub.opts); err != nil {
+		t.Errorf("dev → on-premises: salidas de %s: %v", hub.opts.TerraformDir, err)
+	} else {
+		sim, ok, err := optionalFromOutputs(hubOut, "onprem_sim_network_name", hub.opts.TerraformDir)
+		vm, vmErr := onpremDNSVMFromOutputs(hubOut, hub.opts.TerraformDir)
+		switch {
+		case err != nil:
+			t.Errorf("dev → on-premises: %v", err)
+		case !ok:
+			t.Logf("dev → on-premises: omitida, onprem_sim_network_name es null (simulate_onprem = false)")
+		case vmErr != nil:
+			t.Errorf("dev → on-premises: %v", vmErr)
+		default:
+			if vm == nil {
+				t.Logf("dev → on-premises: sin VM DNS (onprem_dns_vm es null): ruta a TEST_E2E_ONPREM_IP en TCP 22")
+			} else {
+				t.Logf("dev → on-premises: VM DNS %s en %s: TCP y UDP 53, se exige REACHABLE", vm.name, vm.ip)
+			}
+			checks = append(checks, onpremChecks(runID, project, srcArgs, sim, vm,
+				helpers.Getenv("TEST_E2E_ONPREM_IP", "192.168.0.10"))...)
+		}
 	}
 
 	// 4) dev → prod: sin peering entre spokes (ADR 0003), no debe ser alcanzable.
@@ -323,19 +335,29 @@ func buildConnectivityChecks(t *testing.T, ctx context.Context, runs map[string]
 
 // connectivitySummary es lo que evaluateConnectivity extrae del resultado de la API.
 type connectivitySummary struct {
-	result string
-	traces int
-	drops  []string // causas de los pasos drop
-	aborts []string // causas de los pasos abort (análisis incompleto)
+	result        string
+	traces        int
+	drops         []string // causas de los pasos drop
+	aborts        []string // causas de los pasos abort (análisis incompleto)
+	firewallDrops []string // regla que causó cada descarte FIREWALL_RULE, sin repetir
 }
 
 func summarizeConnectivity(result map[string]any) connectivitySummary {
 	s := connectivitySummary{result: helpers.PathString(result, "reachabilityDetails.result")}
 	for _, trace := range helpers.PathList(result, "reachabilityDetails.traces") {
 		s.traces++
+		var lastFirewall any // último paso APPLY_*_FIREWALL_RULE de la traza
 		for _, step := range helpers.PathList(trace, "steps") {
+			if st := helpers.PathString(step, "state"); st == "APPLY_INGRESS_FIREWALL_RULE" || st == "APPLY_EGRESS_FIREWALL_RULE" {
+				lastFirewall = step
+			}
 			if cause := helpers.PathString(step, "drop.cause"); cause != "" {
 				s.drops = append(s.drops, cause)
+				if cause == "FIREWALL_RULE" {
+					if d := firewallRuleDetail(lastFirewall); !contains(s.firewallDrops, d) {
+						s.firewallDrops = append(s.firewallDrops, d)
+					}
+				}
 			}
 			state := helpers.PathString(step, "state")
 			if _, isAbort := helpers.Path(step, "abort"); isAbort || state == "ABORT" {
@@ -354,6 +376,27 @@ func summarizeConnectivity(result map[string]any) connectivitySummary {
 	return s
 }
 
+// firewallRuleDetail describe la regla del paso APPLY_*_FIREWALL_RULE que precede a un descarte
+// FIREWALL_RULE (FirewallInfo de la referencia v1: displayName, priority, policy, direction), para
+// que el error diga qué regla descartó el paquete. Sin ese paso: "regla sin identificar".
+func firewallRuleDetail(step any) string {
+	name := helpers.PathString(step, "firewall.displayName")
+	if name == "" {
+		return "regla sin identificar"
+	}
+	d := "regla " + name
+	if p := helpers.PathString(step, "firewall.priority"); p != "" {
+		d += " (prioridad " + p + ")"
+	}
+	if pol := helpers.PathString(step, "firewall.policy"); pol != "" {
+		d += " de la política " + pol
+	}
+	if dir := helpers.PathString(step, "firewall.direction"); dir != "" {
+		d += ", " + dir
+	}
+	return d
+}
+
 // evaluateConnectivity compara el resultado de `connectivity-tests describe` con lo esperado.
 // Exige un resultado definido: UNDETERMINED, AMBIGUOUS o vacío fallan siempre, igual que
 // cualquier paso abort en una traza (el análisis no terminó y no prueba nada). Única excepción,
@@ -370,6 +413,10 @@ func evaluateConnectivity(expect string, result map[string]any) error {
 	}
 	switch expect {
 	case expectReachable:
+		if s.result != "REACHABLE" && len(s.firewallDrops) > 0 {
+			return fmt.Errorf("se esperaba REACHABLE y dio %s: el firewall descartó el paquete (DROP por FIREWALL_RULE: %s); "+
+				"falta una regla allow para este tráfico o no se aplicó", s.result, strings.Join(s.firewallDrops, "; "))
+		}
 		if s.result != "REACHABLE" {
 			return fmt.Errorf("se esperaba REACHABLE y dio %s (descartes: %v)", s.result, s.drops)
 		}
@@ -494,4 +541,77 @@ func runConnectivityCheck(t *testing.T, ctx context.Context, c connectivityCheck
 	if err := evaluateConnectivity(c.expect, result); err != nil {
 		t.Errorf("%s: %v: %s", c.name, err, c.rationale)
 	}
+}
+
+// onpremDNSVM es la VM DNS de prueba de onprem-sim (stages/2-networks/onprem_dns.tf), leída de
+// la salida onprem_dns_vm del hub.
+type onpremDNSVM struct {
+	name, zone, ip string
+}
+
+// onpremDNSVMFromOutputs lee la salida onprem_dns_vm del hub (objeto { name, zone, ip, record },
+// o null con onprem_dns_vm = false) de las salidas ya leídas de dir. Devuelve nil sin VM DNS y un
+// error si la salida no se puede leer o no trae una IPv4 en ip: un error nunca debe confundirse
+// con "no hay VM DNS".
+func onpremDNSVMFromOutputs(all map[string]any, dir string) (*onpremDNSVM, error) {
+	const key = "onprem_dns_vm"
+	v, err := outputValue(all, key, dir)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("salida %s: se esperaba un objeto y llegó %v", key, v)
+	}
+	vm := &onpremDNSVM{
+		name: helpers.PathString(m, "name"),
+		zone: helpers.PathString(m, "zone"),
+		ip:   helpers.PathString(m, "ip"),
+	}
+	if a, err := netip.ParseAddr(vm.ip); err != nil || !a.Is4() {
+		return nil, fmt.Errorf("salida %s: ip %q no es una dirección IPv4", key, vm.ip)
+	}
+	return vm, nil
+}
+
+// onpremChecks arma las pruebas dev → on-premises: de la subred app de dev (srcArgs) a la VPC
+// onprem-sim (sim) por la HA VPN del hub, en el proyecto único (ADR 0029).
+//   - Con la VM DNS de prueba (vm distinto de nil): dos pruebas a su IP en el puerto 53, TCP y
+//     UDP (el servidor files/onprem-dns.py escucha en los dos), que exigen REACHABLE. Un descarte
+//     después del túnel ya no se acepta: la VM existe y el DNS de on-premises debe ser alcanzable.
+//   - Sin ella: la prueba de siempre a fallbackIP (TEST_E2E_ONPREM_IP) en TCP 22, que exige solo
+//     la ruta (expectRouted): ahí no hay ningún equipo y el análisis termina en UNKNOWN_IP después
+//     del túnel (pendientes-apply.md, punto 50).
+func onpremChecks(runID, project string, srcArgs []string, sim string, vm *onpremDNSVM, fallbackIP string) []connectivityCheck {
+	dstNet := []string{
+		"--destination-network=projects/" + project + "/global/networks/" + sim,
+		"--destination-project=" + project,
+	}
+	if vm == nil {
+		return []connectivityCheck{{
+			name:    "e2e-" + runID + "-dev-onprem",
+			project: project,
+			args: append(append(append([]string{}, srcArgs...),
+				"--destination-ip-address="+fallbackIP, "--destination-port=22", "--protocol=TCP"), dstNet...),
+			expect:    expectRouted,
+			rationale: "las rutas BGP del hub llegan al spoke por el peering (sin descarte por ruta)",
+		}}
+	}
+	var checks []connectivityCheck
+	for _, proto := range []string{"TCP", "UDP"} {
+		checks = append(checks, connectivityCheck{
+			// testId admite de 1 a 40 caracteres (referencia v1, connectivityTests.create): con
+			// TEST_E2E_RUN_ID = smoke-<run_id de 11 dígitos>, "-dev-onprem-dns-tcp" llegaba a 40.
+			name:    "e2e-" + runID + "-dev-dns-" + strings.ToLower(proto),
+			project: project,
+			args: append(append(append([]string{}, srcArgs...),
+				"--destination-ip-address="+vm.ip, "--destination-port=53", "--protocol="+proto), dstNet...),
+			expect: expectReachable,
+			rationale: fmt.Sprintf("dev alcanza la VM DNS %s de onprem-sim (%s, %s:53/%s) por la HA VPN; "+
+				"si la descarta default-deny-ingress de onprem-sim, falta o no se aplicó la regla allow "+
+				"de TCP/UDP 53 desde los spokes en module.firewall_onprem_sim (stages/2-networks/firewall.tf)",
+				vm.name, vm.zone, vm.ip, proto),
+		})
+	}
+	return checks
 }

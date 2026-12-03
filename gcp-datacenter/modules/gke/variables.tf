@@ -258,12 +258,13 @@ variable "kms_key" {
 }
 
 variable "authenticator_security_group" {
-  description = "Grupo raíz de Google Groups for RBAC (debe llamarse gke-security-groups@<dominio>)."
+  description = "Grupo raíz de Google Groups for RBAC (debe llamarse gke-security-groups@<dominio>). null (por defecto): el clúster se crea sin Google Groups for RBAC (sin authenticator_groups_config), como en un proyecto sin organización, donde no hay Google Workspace ni Cloud Identity que la función exige; el acceso a Kubernetes queda en IAM y en RBAC por usuario o cuenta de servicio."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^gke-security-groups@[a-z0-9.-]+\\.[a-z]{2,}$", var.authenticator_security_group))
-    error_message = "authenticator_security_group debe ser gke-security-groups@<dominio>."
+    condition     = var.authenticator_security_group == null || can(regex("^gke-security-groups@[a-z0-9.-]+\\.[a-z]{2,}$", coalesce(var.authenticator_security_group, "x")))
+    error_message = "authenticator_security_group debe ser gke-security-groups@<dominio> o null."
   }
 }
 

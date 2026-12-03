@@ -8,9 +8,9 @@
 # - Lo que la organización negaba por defecto lo niega ahora la política de cada VPC.
 # - Lo que delegaba con goto_next (verificaciones de salud, IAP, tráfico interno y de
 #   on-premises) lo decidía la política de red de cada VPC: los spokes lo permiten solo hacia
-#   sus etiquetas seguras (envs/<env>/firewall.tf) y onprem-sim solo el DNS del reenvío y el
-#   SSH por IAP (abajo). La VPC hub no tenía política de red y lo delegado terminaba en la
-#   denegación implícita de la VPC: su política nueva no permite nada.
+#   sus etiquetas seguras (envs/<env>/firewall.tf) y onprem-sim el DNS del reenvío, el SSH por
+#   IAP y, con la VM DNS, DNS e ICMP desde los spokes (abajo). La VPC hub no tenía política de
+#   red y lo delegado terminaba en la denegación implícita de la VPC: su política no permite nada.
 
 locals {
   iap_range = "35.235.240.0/20"
@@ -35,13 +35,15 @@ module "firewall_hub" {
   parent = "projects/${var.project_id}/global/networks/${module.hub.network_name}"
 }
 
-# Política de red de la VPC onprem-sim (solo con simulate_onprem = true): permite exactamente
-# lo necesario para probar el reenvío DNS, es decir, las consultas de Cloud DNS (TCP y UDP 53
-# desde 35.199.192.0/19) y el SSH por IAP para administrar la VM DNS de prueba. Lo demás lo
-# deniega la regla por defecto del módulo.
+# Política de red de la VPC onprem-sim (solo con simulate_onprem = true): las consultas de Cloud
+# DNS (TCP y UDP 53 desde 35.199.192.0/19), el SSH por IAP para administrar la VM DNS y, con la
+# VM DNS, DNS e ICMP desde los spokes (local.onprem_sim_spoke_rules, abajo). Lo demás lo deniega
+# la regla por defecto del módulo.
 # VERIFICAR-EN-APPLY: que la VM DNS de onprem_dns.tf responda a una consulta de un
 # spoke (zona de peering → zona de reenvío del hub → VPN → onprem-sim) y que la respuesta
-# vuelva a 35.199.192.0/19 por la ruta que el hub anuncia por BGP.
+# vuelva a 35.199.192.0/19 por la ruta que el hub anuncia por BGP; y, con onprem_dns_vm, que una
+# VM de un spoke llegue a la VM DNS por IP privada (ping, TCP y UDP 53) y que las Connectivity
+# Tests de esa VM a la VM DNS den REACHABLE.
 module "firewall_onprem_sim" {
   source = "../../modules/firewall"
   count  = var.simulate_onprem ? 1 : 0
@@ -51,7 +53,7 @@ module "firewall_onprem_sim" {
   name_suffix = "onprem-sim"
   parent      = "projects/${var.project_id}/global/networks/${module.onprem_sim[0].network_name}"
 
-  rules = {
+  rules = merge({
     allow-dns-forwarding = {
       description    = "Consultas del reenvío de Cloud DNS hacia el servidor DNS de prueba."
       priority       = 1000
@@ -66,5 +68,29 @@ module "firewall_onprem_sim" {
       src_ip_ranges  = [local.iap_range]
       layer4_configs = [{ ip_protocol = "tcp", ports = ["22"] }]
     }
+  }, local.onprem_sim_spoke_rules)
+}
+
+# Con la VM DNS (onprem_dns_vm = true), las VM de los spokes llegan a on-premises por IP privada
+# (spoke → peering → hub → VPN → onprem-sim): DNS (TCP y UDP 53) e ICMP (ping) hacia la VM DNS,
+# la única VM de onprem-sim. Origen: los /16 de spoke_supernets, los mismos que el hub anuncia por
+# BGP (local.spoke_supernet_ranges en main.tf), así que la respuesta tiene ruta de vuelta. Sin la
+# VM no hay a quién llegar y la regla no existe. La vuelta al spoke no necesita regla: el
+# firewall es con estado.
+locals {
+  onprem_sim_spoke_rules = {
+    for k, r in {
+      allow-spokes-dns-icmp = {
+        description   = "VM de los spokes hacia la VM DNS de prueba por la VPN: DNS (TCP y UDP 53) y ping."
+        priority      = 1020
+        action        = "allow"
+        src_ip_ranges = local.spoke_supernet_ranges
+        layer4_configs = [
+          { ip_protocol = "tcp", ports = ["53"] },
+          { ip_protocol = "udp", ports = ["53"] },
+          { ip_protocol = "icmp", ports = [] },
+        ]
+      }
+    } : k => r if var.onprem_dns_vm
   }
 }

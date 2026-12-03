@@ -140,6 +140,12 @@ func TestEvaluateConnectivity(t *testing.T) {
 		{"routed_unknown_ip_internal_error", expectRouted, false}, // otra causa de abort
 		{"routed_unknown_ip_viewer_missing", expectRouted, false}, // análisis parcial
 		{"routed_unknown_ip_mixed", expectRouted, false},          // una traza no pasa por la VPN
+		// Con la VM DNS de onprem-sim en el destino (puerto 53): se exige REACHABLE, así que el
+		// descarte de la política de onprem-sim falla aunque la ruta por la VPN exista.
+		{"onprem_dns_reachable", expectReachable, true},
+		{"onprem_dns_reachable", expectRouted, true},
+		{"onprem_dns_dropped", expectReachable, false},
+		{"onprem_dns_dropped", expectRouted, true}, // lo que la expectativa vieja dejaba pasar
 	}
 	for _, c := range cases {
 		t.Run(c.fixture+"/"+c.expect, func(t *testing.T) {
@@ -235,12 +241,160 @@ func TestDeclaresOutput(t *testing.T) {
 	}
 	// Las raíces reales declaran las salidas opcionales que lee la prueba de humo.
 	root := helpers.RepoRoot(t)
-	for dir, key := range map[string]string{
-		"stages/3-workloads/envs/dev": "lb_ip_address",
-		"stages/2-networks":           "onprem_sim_network_name",
+	for _, o := range []struct{ dir, key string }{
+		{"stages/3-workloads/envs/dev", "lb_ip_address"},
+		{"stages/2-networks", "onprem_sim_network_name"},
+		{"stages/2-networks", "onprem_dns_vm"},
 	} {
-		if ok, err := declaresOutput(filepath.Join(root, dir), key); err != nil || !ok {
-			t.Errorf("%s debía declarar %s: %v, %v", dir, key, ok, err)
+		if ok, err := declaresOutput(filepath.Join(root, o.dir), o.key); err != nil || !ok {
+			t.Errorf("%s debía declarar %s: %v, %v", o.dir, o.key, ok, err)
+		}
+	}
+}
+
+// TestEvaluateOnpremTarget prueba sin GCP cómo la prueba dev → on-premises elige su destino con
+// la salida onprem_dns_vm del hub (onpremDNSVMFromOutputs y onpremChecks) y cómo se evalúa el
+// resultado en los tres casos de la VM DNS de onprem-sim:
+//   - con VM DNS y REACHABLE: pasa;
+//   - con VM DNS y descarte del firewall de onprem-sim (UNREACHABLE, FIREWALL_RULE): falla;
+//   - sin VM DNS y UNKNOWN_IP después del túnel: pasa, como hoy (pendientes-apply.md, punto 50).
+//
+// Corre en `go test -run Eval ./e2e/`.
+func TestEvaluateOnpremTarget(t *testing.T) {
+	dir := t.TempDir()
+	tf := "output \"onprem_dns_vm\" {\n  value = null\n}\n\noutput \"onprem_sim_network_name\" {\n  value = null\n}\n"
+	if err := os.WriteFile(filepath.Join(dir, "outputs.tf"), []byte(tf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vmOut := map[string]any{"name": "bnt-common-net-dns-usc1", "zone": "us-central1-b", "ip": "192.168.0.10", "record": "dns.corp.example.com"}
+	const sim = "bnt-common-net-onprem-sim"
+
+	// Lectura de la salida onprem_dns_vm: null o ausente (declarada) es "sin VM DNS"; lo demás
+	// que no sea un objeto con una IPv4 es un error, nunca "sin VM DNS".
+	parse := []struct {
+		name   string
+		all    map[string]any
+		wantIP string
+		ok     bool
+	}{
+		{"con VM DNS", map[string]any{"onprem_sim_network_name": sim, "onprem_dns_vm": vmOut}, "192.168.0.10", true},
+		{"null explícito", map[string]any{"onprem_sim_network_name": sim, "onprem_dns_vm": nil}, "", true},
+		{"ausente y declarada", map[string]any{"onprem_sim_network_name": sim}, "", true},
+		{"estado vacío", map[string]any{}, "", false},
+		{"no es objeto", map[string]any{"onprem_dns_vm": "192.168.0.10"}, "", false},
+		{"sin ip", map[string]any{"onprem_dns_vm": map[string]any{"name": "x"}}, "", false},
+		{"ip no IPv4", map[string]any{"onprem_dns_vm": map[string]any{"ip": "fd00::10"}}, "", false},
+	}
+	for _, c := range parse {
+		vm, err := onpremDNSVMFromOutputs(c.all, dir)
+		gotIP := ""
+		if vm != nil {
+			gotIP = vm.ip
+		}
+		if gotIP != c.wantIP || (err == nil) != c.ok {
+			t.Errorf("%s: onpremDNSVMFromOutputs = %+v, %v; se esperaba ip %q (ok %v)", c.name, vm, err, c.wantIP, c.ok)
+		}
+	}
+
+	src := []string{"--source-ip-address=10.10.0.10", "--source-network=projects/example-project/global/networks/bnt-dev-net-spoke", "--source-project=example-project"}
+	vm, err := onpremDNSVMFromOutputs(map[string]any{"onprem_dns_vm": vmOut}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name      string
+		vm        *onpremDNSVM
+		fixture   string
+		wantArgs  [][]string // argumentos de destino de cada prueba, en orden
+		wantNames []string
+		expect    string
+		ok        bool
+		// Textos que debe llevar el mensaje de error (error + rationale) cuando falla.
+		wantInError []string
+	}{
+		{
+			name: "VM DNS con REACHABLE", vm: vm, fixture: "onprem_dns_reachable",
+			wantArgs: [][]string{
+				{"--destination-ip-address=192.168.0.10", "--destination-port=53", "--protocol=TCP"},
+				{"--destination-ip-address=192.168.0.10", "--destination-port=53", "--protocol=UDP"},
+			},
+			wantNames: []string{"e2e-x-dev-dns-tcp", "e2e-x-dev-dns-udp"},
+			expect:    expectReachable, ok: true,
+		},
+		{
+			name: "VM DNS con descarte del firewall", vm: vm, fixture: "onprem_dns_dropped",
+			wantArgs: [][]string{
+				{"--destination-ip-address=192.168.0.10", "--destination-port=53", "--protocol=TCP"},
+				{"--destination-ip-address=192.168.0.10", "--destination-port=53", "--protocol=UDP"},
+			},
+			wantNames: []string{"e2e-x-dev-dns-tcp", "e2e-x-dev-dns-udp"},
+			expect:    expectReachable, ok: false,
+			wantInError: []string{
+				"DROP por FIREWALL_RULE",
+				"regla default-deny-ingress (prioridad 65000) de la política bnt-common-net-fw-onprem-sim, INGRESS",
+				"falta una regla allow",
+				"stages/2-networks/firewall.tf",
+			},
+		},
+		{
+			name: "sin VM DNS con UNKNOWN_IP", vm: nil, fixture: "routed_unknown_ip",
+			wantArgs:  [][]string{{"--destination-ip-address=192.168.0.10", "--destination-port=22", "--protocol=TCP"}},
+			wantNames: []string{"e2e-x-dev-onprem"},
+			expect:    expectRouted, ok: true,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			checks := onpremChecks("x", "example-project", src, sim, c.vm, "192.168.0.10")
+			if len(checks) != len(c.wantArgs) {
+				t.Fatalf("%d pruebas; se esperaban %d", len(checks), len(c.wantArgs))
+			}
+			raw, err := os.ReadFile(filepath.Join("testdata", "connectivity", c.fixture+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result map[string]any
+			if err := json.Unmarshal(raw, &result); err != nil {
+				t.Fatal(err)
+			}
+			for i, check := range checks {
+				want := append(append(append([]string{}, src...), c.wantArgs[i]...),
+					"--destination-network=projects/example-project/global/networks/"+sim,
+					"--destination-project=example-project")
+				if strings.Join(check.args, " ") != strings.Join(want, " ") {
+					t.Errorf("argumentos de %s:\n  %v\nse esperaban\n  %v", check.name, check.args, want)
+				}
+				if check.name != c.wantNames[i] || check.project != "example-project" || check.expect != c.expect {
+					t.Errorf("prueba %d: %s en %s con %s; se esperaba %s con %s", i, check.name, check.project, check.expect, c.wantNames[i], c.expect)
+				}
+				err := evaluateConnectivity(check.expect, result)
+				if c.ok && err != nil {
+					t.Errorf("%s debía pasar y falló: %v", check.name, err)
+				}
+				if !c.ok && err == nil {
+					t.Errorf("%s debía fallar y pasó", check.name)
+				}
+				// El error que imprime runConnectivityCheck (error + rationale) debe decir que lo
+				// descartó el firewall, con qué regla y dónde se arregla.
+				if !c.ok && err != nil {
+					msg := err.Error() + ": " + check.rationale
+					for _, want := range c.wantInError {
+						if !strings.Contains(msg, want) {
+							t.Errorf("%s: el error no dice %q:\n  %s", check.name, want, msg)
+						}
+					}
+				}
+			}
+		})
+	}
+
+	// testId de connectivityTests.create: de 1 a 40 caracteres. apply.yml usa
+	// TEST_E2E_RUN_ID = smoke-<github.run_id> (11 dígitos el 2026-12-02; aquí 12 de margen).
+	for _, v := range []*onpremDNSVM{vm, nil} {
+		for _, check := range onpremChecks("smoke-123456789012", "example-project", src, sim, v, "192.168.0.10") {
+			if len(check.name) > 40 {
+				t.Errorf("%s: %d caracteres; testId admite hasta 40", check.name, len(check.name))
+			}
 		}
 	}
 }
