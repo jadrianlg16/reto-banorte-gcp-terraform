@@ -306,10 +306,16 @@ resource "google_sql_database_instance" "replica" {
       }
     }
 
-    maintenance_window {
-      day          = var.maintenance_window.day
-      hour         = var.maintenance_window.hour
-      update_track = var.maintenance_window.update_track
+    # Una réplica no lleva ventana de mantenimiento: la API la rechaza con "Cannot create
+    # maintenance window for replica instances" (apply.yml 47070966902, 2026-12-03). Ya
+    # promovida, es una instancia normal y recibe la de la primaria.
+    dynamic "maintenance_window" {
+      for_each = var.promote_replica ? [1] : []
+      content {
+        day          = var.maintenance_window.day
+        hour         = var.maintenance_window.hour
+        update_track = var.maintenance_window.update_track
+      }
     }
 
     insights_config {
