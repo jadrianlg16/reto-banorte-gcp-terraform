@@ -2190,6 +2190,16 @@ Dónde: `modules/gke/main.tf:83` y `:149`; `stages/3-workloads/envs/*/variables.
 Si falla: sin indicación en el código. Para activar Google Groups for RBAC después, en un
 proyecto con Google Workspace o Cloud Identity, el código cita
 `gcloud container clusters update --security-group` (página "Configure Google Groups for RBAC").
+Verificado el 2026-12-03 con `apply.yml` 47083422965 (`enable_gke` en prod con `dr_active`,
+proyecto nuevo) y `gcloud container clusters describe`: el plan de prod creó los dos clústeres
+(`-gke` en `us-central1` y `-gke-dr` en `us-east4`) y su pool `general` (`5 to add`), el apply
+salió en verde y los dos están `RUNNING` con 3 nodos, sin `authenticatorGroupsConfig` y con
+`securityPostureConfig` `mode: BASIC`, `vulnerabilityMode: VULNERABILITY_DISABLED`. Cada clúster
+tiene solo el pool `bnt-prod-app-np-general` (`e2-standard-2`, 30 GB `pd-balanced`): el pool por
+defecto se creó y se eliminó sin error de cuota (`SSD_TOTAL_GB` de `us-central1` en 190 de 500
+después). `drift.yml` 47087125439 dio `No changes` en `3-workloads/envs/prod`. El enlace de
+Workload Identity sigue apagado (`gke_workload_identity_bindings = false`): el punto 158 sigue
+abierto.
 
 **162. Guion de arranque del MIG.**
 Qué: con `enable_mig = true`, que cada VM del MIG quede `HEALTHY` en
