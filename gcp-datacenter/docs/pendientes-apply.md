@@ -199,8 +199,16 @@ balanceadores: 46958993442 4.0 min (falla), 46965091280 14.2 min y 46971274044 8
 trabajos que crearon cada raíz por primera vez (plan y apply de 46933340320 y 46941537473, con
 la prueba de humo en verde) suman 34.1 min, sin la corrida parcial de `1-base` ni las esperas
 entre trabajos. Dominan los apply de `3-workloads`: 322 a 325 s cada uno, casi todo Cloud SQL
-(`Creation complete after 4m57s` y `4m58s`). Que una corrida desde cero quepa en 90 min es
-HYPOTHESIS.
+(`Creation complete after 4m57s` y `4m58s`). Que una corrida desde cero quepa en 90 min era
+HYPOTHESIS hasta la corrida del 3 dic.
+Verificado el 2026-12-03 con una corrida grabada en un proyecto nuevo y vacío (código de `main`
+en `0d83f05`): T0 = 01:18:38, el primer `terraform plan` de `0-bootstrap` (a mano); dentro del
+reloj, la migración del estado, las 5 variables del repositorio, la imagen de VM del MIG y
+`hello:1.0.0` en los repositorios de dev y prod; una sola ejecución de `apply.yml` (1-base, hub,
+dev, qa y prod, con las pruebas de humo), en verde a la primera, terminó a las 02:12:01:
+**53:23** desde T0. Con la segunda ejecución, la de los dominios, 1:05:03. Detalle y
+ejecuciones en [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §4.1. Los
+tiempos por raíz de esa corrida no están registrados.
 
 **11. Segundo `plan` sin cambios y `destroy` de dev sin huérfanos.**
 Qué: `terraform plan -detailed-exitcode` sale con 0 en todas las raíces después del primer

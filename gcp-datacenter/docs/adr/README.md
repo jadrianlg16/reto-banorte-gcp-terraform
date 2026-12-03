@@ -44,7 +44,7 @@ otra vez ese día con el código final de las revisiones de seguridad e integrac
 | [0026](0026-api-de-google-por-el-vip-restringido-en-todos-los-entornos.md) | API de Google por el VIP restringido | Aclaración | Enmendado 24 nov | Zonas de `googleapis.com`, `gcr.io`, `pkg.dev` y `run.app` hacia el VIP de `google_apis_vip` (`restricted` en los tres entornos). |
 | [0027](0027-desviaciones-aceptadas-del-cis.md) | Desviaciones aceptadas del CIS | Desviación del CIS | Enmendado 24 nov (3) | Doce recomendaciones del CIS v5.0 abiertas por decisión (1.1.3, 1.6, 2.1, 2.3, 2.4, 3.8, 3.9, 3.10 en dev y qa, 4.7, 4.11, 4.12, 6.9), con su riesgo y lo que las cierra; 1.7 cerrada por las cuentas de ejecución de `1-base`; novena métrica para políticas de firewall de red. |
 | [0028](0028-apagado-fuera-de-horario-de-dev-y-qa.md) | Apagado fuera de horario de dev y qa | Aclaración | Enmendado 24 nov (3) | `off_hours_shutdown` (rechazado en prod): Cloud SQL y pools de GKE con trabajos de Cloud Scheduler, MIG con programa de escalado; sin deriva por `ignore_changes` y `postcondition`; rol en `0-bootstrap`, cuenta `-sched` en `1-base` (`off_hours_environments`) con el rol condicionado a su entorno. |
-| [0029](0029-un-solo-proyecto.md) | Toda la landing zone en un solo proyecto de GCP | Desviación (pedido del cliente) | Enmendado 2 dic | Cuatro etapas (`0-bootstrap`, `1-base`, `2-networks`, `3-workloads`); hub y tres spokes como VPC del mismo proyecto; organización opcional, aplicada por la persona de `0-bootstrap`; una cuenta del pipeline por raíz y entorno, que para escribir solo se toma desde `_terraform-root.yml` en `main` (`attribute.deploy`), más `tf-read`; Cloud SQL, GKE y Backup and DR condicionados por entorno; cuentas de ejecución en `1-base`; regla de recursos únicos; destroy sin borrar proyectos; cuatro riesgos residuales de la re-revisión y la lista exacta de roles sin condición (§9). Manda sobre §2, §3, §6 y §7 del contrato. |
+| [0029](0029-un-solo-proyecto.md) | Toda la landing zone en un solo proyecto de GCP | Desviación (pedido del cliente) | Enmendado 3 dic | Cuatro etapas (`0-bootstrap`, `1-base`, `2-networks`, `3-workloads`); hub y tres spokes como VPC del mismo proyecto; organización opcional, aplicada por la persona de `0-bootstrap`; una cuenta del pipeline por raíz y entorno, que para escribir solo se toma desde `_terraform-root.yml` en `main` (`attribute.deploy`), más `tf-read`; Cloud SQL, GKE y Backup and DR condicionados por entorno; cuentas de ejecución en `1-base`; regla de recursos únicos; destroy sin borrar proyectos; cuatro riesgos residuales de la re-revisión y la lista exacta de roles sin condición (§9). Manda sobre §2, §3, §6 y §7 del contrato. |
 
 ## Formato
 
@@ -76,4 +76,6 @@ Ese mismo día, con el código final de las revisiones de seguridad e integraci�
 arreglo de la re-revisión de seguridad (rama `r2/seg2`), el mismo día se enmendaron una tercera
 vez los ADR 0007, 0012, 0023, 0027, 0028 y 0029. El 2026-12-02 se enmendaron otra vez el 0023 y
 el 0029: sin organización no hay política de denegación (punto 93 de
-[`pendientes-apply.md`](../pendientes-apply.md)).
+[`pendientes-apply.md`](../pendientes-apply.md)). El 2026-12-03 se enmendó otra vez el 0029: sin
+organización no hay SCC por proyecto, y el CIS se mide con Prowler (§7;
+[`escaneo-cis-prowler.md`](../escaneo-cis-prowler.md) §1).

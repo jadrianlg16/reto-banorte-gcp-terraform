@@ -54,6 +54,10 @@ denegación ni etiqueta de protección (§1 y §5), y la facturación de la prue
 para el despliegue mínimo (§1). Limitaciones, cambios por etapa y cobertura de la especificación:
 [`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md).
 
+Enmendado el 2026-12-03: SCC por proyecto pide que el proyecto esté en una organización, así que
+en el proyecto real no hay SCC y el CIS se mide con Prowler (§7,
+[`escaneo-cis-prowler.md`](../escaneo-cis-prowler.md) §1).
+
 Tipo: Desviación del diseño anterior por pedido del cliente. En la junta del 23 nov 2026,
 Banorte pidió que todo vaya dentro de un solo proyecto.
 
@@ -469,6 +473,12 @@ llaves (backlog M28).
   activación a nivel proyecto existe y su vista de cumplimiento solo cubre ese proyecto
   ([activación](https://docs.cloud.google.com/security-command-center/docs/activate-scc-overview)).
   Que funcione en un proyecto sin organización es HYPOTHESIS.
+  Enmienda del 2026-12-03: ya no es HYPOTHESIS. Google: "To activate Security Command Center
+  for a project, the project must be associated with an organization"
+  ([activación por proyecto](https://docs.cloud.google.com/security-command-center/docs/activate-scc-for-a-project),
+  "Project requirements"; citado en [`escaneo-cis-prowler.md`](../escaneo-cis-prowler.md) §1).
+  Sin organización no hay SCC: el sustituto que aprobó el equipo es el escaneo CIS con Prowler
+  sobre el proyecto desplegado y checkov en cada PR.
 - **Mapa CIS:** se rehace. Lo de Cloud Identity y de organización pasa a "Solo con organización"
   o a "Manual" ([`cumplimiento-cis.md`](../cumplimiento-cis.md)).
 

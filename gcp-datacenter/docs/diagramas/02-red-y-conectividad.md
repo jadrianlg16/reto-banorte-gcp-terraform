@@ -2,10 +2,20 @@
 
 Hub y spokes en el proyecto único, con el plan de direccionamiento de §5 del contrato (X = 10
 dev, 20 qa, 30 prod), la conectividad híbrida, el DNS, la salida a internet y el acceso a las APIs
-de Google. Es el diseño. El 2026-12-02 se aplicaron en el proyecto real el hub, `onprem-sim` con
-sus dos HA VPN y los tres spokes, sin la VM DNS de `onprem-sim` y con el balanceador externo solo
-en dev y prod ([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)). Que las
-sesiones BGP y la resolución de DNS de on-premises funcionen no se ha comprobado.
+de Google. El PNG dibuja el diseño. Estado al 2026-12-03
+([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md), DPG):
+
+- **Desplegado y verificado.** El 2026-12-02, en el primer proyecto, el hub, `onprem-sim` con sus
+  HA VPN y los tres spokes (DPG §4.2). El 2026-12-03, en el proyecto nuevo, con la VM DNS y la
+  VPN de DR: 8 túneles `ESTABLISHED`, 4 en us-central1 y 4 en us-east4, y las sesiones BGP de los
+  4 routers con VPN en `UP` (`gcloud compute vpn-tunnels list` y `gcloud compute routers
+  get-status`; DPG §4.2). Desde una VM del MIG de prod, `dig` al dominio on-premises da
+  `192.168.0.10` con `NOERROR` por la zona de peering del hub hacia `onprem-sim` (PR #19), y las
+  Connectivity Tests UDP y TCP 53 hacia la VM DNS dan `REACHABLE` (DPG §4.1; pendiente 160).
+- **Sigue siendo diseño.** El balanceador interno de prod (apagado por costo, DPG §2.4), las
+  subredes `_dr` de dev y qa (`enable_dr = false`), la VPN con un sitio real (pendiente 151) y
+  las zonas privadas de cada entorno, que no se consultaron. Que las reglas por etiqueta segura
+  filtren tráfico no se probó aparte (DPG §4.2).
 
 ![Red: hub-and-spoke en un solo proyecto, dos regiones](img/02-red.png)
 
@@ -20,22 +30,22 @@ flowchart LR
   users -- "HTTPS" --> xlb
 
   subgraph ONP["On-premises · 192.168.0.0/16 · ASN 65001"]
-    onp["Sitio real (simulate_onprem = false)<br/>o VPC onprem-sim 192.168.0.0/24 con gateway HA VPN<br/>en us-central1 y us-east4 (ADR 0006)<br/>política de red propia: DNS desde 35.199.192.0/19 y SSH por IAP"]
-    onpdns["VM DNS de prueba en onprem-sim (onprem_dns_vm, opcional)<br/>e2-micro sin IP pública · responde dns.onprem_dns_domain"]
+    onp["Sitio real (simulate_onprem = false)<br/>o VPC onprem-sim 192.168.0.0/24 con gateway HA VPN<br/>en us-central1 y us-east4 (ADR 0006)<br/>política de red propia: DNS desde 35.199.192.0/19 y SSH por IAP<br/>con la VM DNS, también DNS e ICMP desde los spokes"]
+    onpdns["VM DNS de prueba en onprem-sim (onprem_dns_vm, opcional)<br/>e2-micro sin IP pública · responde dns.onprem_dns_domain<br/>IP: la primera de onprem_dns_servers (192.168.0.10 en el ejemplo)"]
   end
 
   subgraph HUB["2-networks (hub) · VPC hub 10.0.0.0/16"]
     hsub["hub 10.0.0.0/24 (us-central1) · hub_dr 10.0.1.0/24 (us-east4)<br/>Private Google Access · flow logs al 100 %"]
     hvpn["HA VPN primaria: 2 túneles con BGP<br/>Cloud Router de us-central1 · ASN 64514 · prioridad 100"]
-    hvpndr["HA VPN de DR: 2 túneles con BGP<br/>Cloud Router de us-east4 · prioridad 200 (enable_vpn_dr)"]
-    hdns["Cloud DNS: reenvío de onprem_dns_domain<br/>política de servidor con reenvío entrante"]
+    hvpndr["HA VPN de DR: 2 túneles con BGP<br/>Cloud Router de us-east4 · prioridad 200<br/>encendida por defecto (enable_vpn_dr = true)"]
+    hdns["Cloud DNS: onprem_dns_domain por zona de peering hacia onprem-sim (con la VM DNS)<br/>o reenvío por la VPN (sitio real o simulado sin VM)<br/>política de servidor con reenvío entrante"]
     hfw["Política de firewall de red bnt-common-net-fw-hub<br/>solo la denegación por defecto"]
     hroute["Sin Cloud NAT ni ruta a internet<br/>ruta al VIP restringido 199.36.153.4/30"]
   end
 
   onp <-- "BGP · GCP anuncia 10.0.0.0/16, 10.10.0.0/16,<br/>10.20.0.0/16, 10.30.0.0/16 y 35.199.192.0/19" --> hvpn
   onp <-- "BGP · mismos anuncios, menos preferidos" --> hvpndr
-  hdns -. "peering DNS a onprem-sim y reenvío en onprem-sim (con la VM DNS)" .-> onpdns
+  hdns -. "zona de peering hacia onprem-sim; allí, zona de reenvío a la VM (con la VM DNS)" .-> onpdns
 
   subgraph DEV["2-networks/envs/dev · VPC 10.10.0.0/16"]
     dsub["app · proxy · run · pods · services (us-central1)<br/>*_dr reservadas (enable_dr = false)"]
@@ -89,7 +99,10 @@ flowchart LR
   entre sí. Los spokes se aplican de uno en uno: GCP no admite dos operaciones de peering a la
   vez sobre la misma red (comentario de `stages/2-networks/envs/dev/main.tf`).
 - **On-premises entra solo por el hub.** Dos HA VPN con dos túneles y BGP cada una, una por
-  región. La de DR anuncia lo mismo con prioridad 200, para que on-premises prefiera la primaria
+  región; la de DR está encendida por defecto (`enable_vpn_dr = true` en
+  `stages/2-networks/variables.tf` y en el ejemplo). Con `onprem-sim`, cada gateway tiene sus
+  dos túneles: 4 por región. La de DR anuncia lo mismo con prioridad 200, para que on-premises
+  prefiera la primaria
   (ADR [0022](../adr/0022-estado-y-conmutacion-sin-depender-de-la-region-primaria.md)). El hub
   anuncia su /16, el /16 de cada spoke y el rango del reenvío de Cloud DNS. Las rutas aprendidas
   llegan a los spokes por el peering (pendiente 6). Con la VPN real (`simulate_onprem = false`)
@@ -99,7 +112,9 @@ flowchart LR
   firewall de red global con denegación por defecto (prioridad 65000, con registro):
   - hub: solo la denegación; no tiene cargas. Que la VPN y el reenvío DNS entrante no dependan de
     sus reglas es HYPOTHESIS (`VERIFICAR-EN-APPLY` en `stages/2-networks/firewall.tf`);
-  - `onprem-sim`: DNS desde `35.199.192.0/19` (TCP y UDP 53) y SSH por IAP;
+  - `onprem-sim`: DNS desde `35.199.192.0/19` (TCP y UDP 53) y SSH por IAP; con la VM DNS,
+    también DNS (TCP y UDP 53) e ICMP desde los rangos de los spokes (`allow-spokes-dns-icmp`,
+    PR #18);
   - cada spoke: verificaciones de salud y proxies hacia la etiqueta segura `lb_backend`, SSH por
     IAP hacia `iap_ssh`, plano de control de GKE hacia los nodos, tráfico interno de las cargas
     y, con `enable_filestore_nfs_lock_callbacks`, las retrollamadas NFS desde el rango `psa`.
@@ -111,7 +126,9 @@ flowchart LR
 - **APIs de Google.** Por Private Google Access y el VIP de `google_apis_vip` (restringido en los
   tres ejemplos), con zonas privadas `googleapis.com`, `gcr.io`, `pkg.dev` y `run.app` en cada
   spoke (ADR [0026](../adr/0026-api-de-google-por-el-vip-restringido-en-todos-los-entornos.md)).
-- **DNS.** El hub reenvía el dominio on-premises por la VPN y acepta consultas entrantes. Cada
+- **DNS.** Con un sitio real (o simulado sin la VM DNS), el hub reenvía el dominio on-premises
+  por la VPN; con la VM DNS, usa la zona de peering que se explica abajo. En los dos casos acepta
+  consultas entrantes. Cada
   spoke tiene su zona privada `<env>.empresa.internal.`, adjunta también a la VPC hub para que
   on-premises la resuelva, y una zona de peering hacia el hub para el dominio on-premises. En
   modo simulado, la VM DNS de prueba de `onprem-sim` (`stages/2-networks/onprem_dns.tf`, con
