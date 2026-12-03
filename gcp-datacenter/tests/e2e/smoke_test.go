@@ -26,9 +26,9 @@ var smokeRoots = []stage{
 // smokeRoots contra el bucket de estado, lee sus salidas y corre las Connectivity Tests que
 // la configuración de dev permite expresar en el proyecto único (las mismas de TestEndToEnd,
 // sin la de prod): dev → Cloud SQL por IP privada, Internet → balanceador de dev en 443 y
-// dev → on-premises simulado. Exige al menos una. Si la instancia de Cloud SQL está detenida
-// por el apagado fuera de horario (ADR 0028), la prueba dev → Cloud SQL falla con un mensaje
-// que lo dice y explica cómo seguir (sqlStoppedError); no la enciende.
+// dev → on-premises simulado (onpremChecks: con la VM DNS de onprem-sim, puerto 53 en TCP y UDP
+// con REACHABLE; sin ella, la ruta por la HA VPN). Exige al menos una. Con Cloud SQL detenida por
+// el apagado fuera de horario (ADR 0028) falla con un mensaje que dice cómo seguir; no la enciende.
 //
 // Compuerta: TEST_SMOKE=true y TEST_E2E_STATE_BUCKET. La identidad (en CI, la cuenta de
 // lectura GCP_AUDIT_SERVICE_ACCOUNT, salida read_service_account de 0-bootstrap) necesita leer

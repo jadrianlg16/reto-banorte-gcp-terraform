@@ -1,0 +1,40 @@
+{
+  "name": "projects/example-project/locations/global/connectivityTests/e2e-x-dev-onprem-dns-tcp",
+  "protocol": "TCP",
+  "destination": {
+    "ipAddress": "192.168.0.10",
+    "network": "projects/example-project/global/networks/bnt-common-net-onprem-sim",
+    "port": 53,
+    "projectId": "example-project"
+  },
+  "reachabilityDetails": {
+    "result": "UNREACHABLE",
+    "verifyTime": "2026-12-03T07:00:00Z",
+    "traces": [
+      {
+        "steps": [
+          {"state": "START_FROM_PRIVATE_NETWORK", "projectId": "example-project", "network": {"displayName": "bnt-dev-net-spoke"}},
+          {"state": "APPLY_EGRESS_FIREWALL_RULE", "projectId": "example-project", "firewall": {"action": "ALLOW", "direction": "EGRESS", "displayName": "default-allow-egress"}},
+          {"state": "APPLY_ROUTE", "projectId": "example-project", "route": {"destIpRange": "192.168.0.0/24", "displayName": "imported-route-bnt-common-net-hub-1", "nextHopType": "NEXT_HOP_PEERING"}},
+          {"state": "ARRIVE_AT_VPN_TUNNEL", "projectId": "example-project", "vpnTunnel": {"displayName": "bnt-common-net-vpn-onprem-usc1-if0"}},
+          {"state": "ARRIVE_AT_VPN_GATEWAY", "projectId": "example-project", "vpnGateway": {"displayName": "bnt-common-net-vpn-onprem-sim-usc1"}},
+          {"state": "APPLY_ROUTE", "projectId": "example-project", "route": {"destIpRange": "192.168.0.0/24", "nextHopType": "NEXT_HOP_NETWORK"}},
+          {"state": "APPLY_INGRESS_FIREWALL_RULE", "projectId": "example-project", "firewall": {"action": "DENY", "direction": "INGRESS", "displayName": "default-deny-ingress", "priority": 65000, "firewallRuleType": "NETWORK_FIREWALL_POLICY_RULE", "policy": "bnt-common-net-fw-onprem-sim"}},
+          {"state": "DROP", "causesDrop": true, "drop": {"cause": "FIREWALL_RULE", "destinationIp": "192.168.0.10"}}
+        ]
+      },
+      {
+        "steps": [
+          {"state": "START_FROM_PRIVATE_NETWORK", "projectId": "example-project", "network": {"displayName": "bnt-dev-net-spoke"}},
+          {"state": "APPLY_EGRESS_FIREWALL_RULE", "projectId": "example-project", "firewall": {"action": "ALLOW", "direction": "EGRESS", "displayName": "default-allow-egress"}},
+          {"state": "APPLY_ROUTE", "projectId": "example-project", "route": {"destIpRange": "192.168.0.0/24", "displayName": "imported-route-bnt-common-net-hub-2", "nextHopType": "NEXT_HOP_PEERING"}},
+          {"state": "ARRIVE_AT_VPN_TUNNEL", "projectId": "example-project", "vpnTunnel": {"displayName": "bnt-common-net-vpn-onprem-usc1-if1"}},
+          {"state": "ARRIVE_AT_VPN_GATEWAY", "projectId": "example-project", "vpnGateway": {"displayName": "bnt-common-net-vpn-onprem-sim-usc1"}},
+          {"state": "APPLY_ROUTE", "projectId": "example-project", "route": {"destIpRange": "192.168.0.0/24", "nextHopType": "NEXT_HOP_NETWORK"}},
+          {"state": "APPLY_INGRESS_FIREWALL_RULE", "projectId": "example-project", "firewall": {"action": "DENY", "direction": "INGRESS", "displayName": "default-deny-ingress", "priority": 65000, "firewallRuleType": "NETWORK_FIREWALL_POLICY_RULE", "policy": "bnt-common-net-fw-onprem-sim"}},
+          {"state": "DROP", "causesDrop": true, "drop": {"cause": "FIREWALL_RULE", "destinationIp": "192.168.0.10"}}
+        ]
+      }
+    ]
+  }
+}
