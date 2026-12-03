@@ -5,8 +5,8 @@
 Llevar el servicio de prod de `us-central1` (`primary_region`) a `us-east4` (`dr_region`)
 cuando la región primaria no está disponible: promover la réplica de Cloud SQL, crear el
 cómputo en la región de DR con `dr_active = true` y apuntar los balanceadores a ella; después,
-volver. Procedimiento diseñado y **sin ejecutar**: los objetivos RTO ≤ 4 h y RPO ≤ 15 min no se
-han medido. El primer simulacro llena la tabla del final.
+volver. Objetivos: RTO ≤ 4 h y RPO ≤ 15 min. El primer simulacro (2026-12-03, sin GKE y sin la
+vuelta) dio RTO 18:01 hasta la aplicación validada y RPO estimado 0 s: tabla del final.
 
 Todo ocurre en el proyecto único (ADR [0029](../adr/0029-un-solo-proyecto.md)): el hub, el spoke
 de prod y sus cargas comparten `project_id`.
@@ -363,11 +363,11 @@ Esbozo; se detalla después del primer simulacro.
 
 | Objetivo | Mecanismo | Pasos | Medido |
 |---|---|---|---|
-| RPO ≤ 15 min, base | Réplica asíncrona entre regiones; alerta de retraso de réplica | 2 y 3 | No |
+| RPO ≤ 15 min, base | Réplica asíncrona entre regiones; alerta de retraso de réplica | 2 y 3 | Estimado el 2026-12-03: `replica_lag` 0 s antes de promover |
 | RPO ≤ 15 min, objetos | Bucket de doble región con turbo replication | 8 | No |
 | RPO, caché y NFS | Ninguno: Memorystore y Filestore sin DR | 8 | No aplica |
 | RPO, configuración de GKE | Backup for GKE diario en `us-east4` (pérdida de hasta un día de configuración) | 6 | No |
-| RTO ≤ 4 h | Detección y decisión, promoción, apply con `dr_active`, despliegue en GKE, registro DNS interno, validación | 1 a 9 | No |
+| RTO ≤ 4 h | Detección y decisión, promoción, apply con `dr_active`, despliegue en GKE, registro DNS interno, validación | 1 a 9 | Sí, el 2026-12-03: 18:01 sin GKE ni DNS interno (tabla del final) |
 | Conectividad con on-premises | Segunda HA VPN en `us-east4`, balanceador interno con acceso global | 1 y 7 | No |
 
 ## Simulacro: lista y registro de tiempos
@@ -405,6 +405,33 @@ Un simulacro en prod promueve la réplica de verdad y obliga a hacer la vuelta. 
 Al terminar: anotar el resultado en [`pendientes-apply.md`](../pendientes-apply.md) (fecha, RTO y
 RPO medidos, con el formato "Verificado el AAAA-MM-DD con `<comando>`: <resultado>") y corregir
 este runbook con lo aprendido.
+
+### Primer simulacro (2026-12-03)
+
+En el proyecto del despliegue de prueba, grabado. La DR de prod se encendió antes con
+`apply.yml` (réplica creada de 09:39:37Z a 09:48:54Z). Sin GKE (se encendió después) y sin la
+vuelta: prod se quedó en `us-east4` hasta borrar el proyecto. Las duraciones salen del reloj de
+la escena (T+ desde T0); las horas de GCP y GitHub, de `gcloud sql operations list` y de la
+ejecución.
+
+| # | Paso | Inicio (UTC) | Fin (UTC) | Duración | Responsable | Resultado y notas |
+|---|---|---|---|---|---|---|
+| 0 | Detección (T0) | T+00:00 |  |  | Equipo 2 | Inicio del reloj |
+| 1 | Decisión, congelamiento del pipeline y VPN de DR comprobada (T1) |  |  |  |  | No se midió aparte |
+| 2 | Retraso de réplica medido (RPO estimado) | T+00:12 |  |  | Equipo 2 | lag = 0 s (`replica_lag`) |
+| 3 | Promoción de la réplica | 09:52:33 | 09:53:19 | 46 s | Equipo 2 | `PROMOTE_REPLICA` `DONE`; la escena la registró en T+01:20 |
+| 4 | Aplicación apuntando a la base promovida |  |  |  |  | Dentro del paso 5 (Cloud Run de `us-east4` con la base de `us-east4`) |
+| 5 | Plan y apply con `dr_active = true` | 09:53:46 | 10:05:52 | 12:06 | `apply.yml` | 47080585140, sin `-target`; prod `7 added, 3 changed, 0 destroyed`, la réplica actualizada en sitio (punto 24). T+14:00 |
+| 6 | GKE: despliegue, restauración y NEG |  |  |  |  | No aplica: GKE apagado en el simulacro |
+| 7 | Registro DNS interno (certificado de DR ya emitido) |  |  |  |  | No se hizo: la validación fue por el balanceador externo |
+| 8 | Comprobación de bucket, caché y NFS |  |  |  |  | No se comprobó |
+| 9 | Validación y fin (RTO = fin − T0) | T+14:05 | T+18:01 | 3:56 | Equipo 2 | A T+14:05 el balanceador externo dio HTTP 502 (`retriable_error`) mientras cambiaba el backend a `us-east4`; el último 502 en los registros, 10:08:22Z. Tres HTTP 200 seguidos por HTTPS a T+18:01. RTO = 18:01 |
+| 10 | Vuelta a la región primaria |  |  |  |  | No se hizo |
+
+Lo aprendido: el balanceador global siguió dando 502 unos 2.5 min después del fin del apply
+(10:05:52Z a 10:08:22Z) mientras el servicio de Cloud Run de `us-east4` ya respondía 200 en sus
+registros desde las 10:07:22Z; la validación tiene que reintentar varios minutos antes de declarar
+una falla. El RTO de 18:01 incluye cerca de 2 min entre el último 502 y la validación grabada.
 
 La conmutación anterior, con proyecto de servicio y proyecto hub aparte, está en la rama
 `archivo/multiproyecto`.

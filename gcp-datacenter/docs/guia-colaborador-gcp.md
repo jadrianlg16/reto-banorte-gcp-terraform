@@ -393,7 +393,7 @@ Con la rebanada en verde ([plan de rediseño](plan-rediseno-un-proyecto.md), R5)
 
    Sin cómputo, vacía también lo que los ejemplos traen para él: `lb_backend_paths: {}` en qa y
    prod y `gke_node_pools: {}` en prod, como las pruebas sin cómputo
-   (`stages/3-workloads/envs/prod/tests/workloads.tftest.hcl:886-898`; que sin vaciarlos el plan
+   (`stages/3-workloads/envs/prod/tests/workloads.tftest.hcl:936-948`; que sin vaciarlos el plan
    falle es HYPOTHESIS). Si el proyecto se va a borrar al terminar, `enable_backup: false`
    también en prod: la bóveda de Backup and DR pone un gravamen en el proyecto mientras tenga
    respaldos retenidos (punto 86). Las llaves de `3-workloads` de qa y prod sin cómputo:
