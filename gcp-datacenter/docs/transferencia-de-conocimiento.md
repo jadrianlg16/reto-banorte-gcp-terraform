@@ -15,8 +15,8 @@ y 3 tienen ejercicios que necesitan el proyecto de prueba desplegado
 procedimiento sobre el repositorio. El 2026-12-02 se desplegó el escenario B en el proyecto real
 ([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md)); lo que enseñó ese despliegue
 está al final, en "Lecciones del despliegue real", y entra en la sesión 2. El proyecto se borra
-el 3 dic si el dueño lo confirma, así que los ejercicios después de esa fecha necesitan otro
-proyecto.
+el viernes 4 dic (decisión del dueño del 2 dic), así que los ejercicios después de esa fecha
+necesitan otro proyecto.
 
 ## Participantes y preparación
 

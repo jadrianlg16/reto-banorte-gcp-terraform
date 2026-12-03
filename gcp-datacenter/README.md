@@ -15,9 +15,10 @@ Cloud Armor). `drift.yml` dio las ocho raíces sin cambios y 0 recursos no admin
 [`docs/despliegue-prueba-gratuita.md`](docs/despliegue-prueba-gratuita.md) y en
 [`docs/pendientes-apply.md`](docs/pendientes-apply.md). Siguen siendo diseño sin aplicar: GKE,
 MIG, Filestore, Memorystore, Backup and DR y el simulacro de DR, el balanceador interno, la
-política de denegación (necesita organización) y la evaluación con Security Command Center. El
-`destroy` de dev todavía no corre. Lo que este documento dice de esas piezas es diseño, no
-resultado.
+política de denegación (necesita organización) y la evaluación con Security Command Center. Dev
+se destruyó con `destroy.yml` el mismo día (46981969680, 28 recursos); su búsqueda de huérfanos
+quedó en rojo por un respaldo retenido de Cloud SQL, borrado después a mano, cuya entrada sigue
+en Cloud Asset. Lo que este documento dice de las piezas sin aplicar es diseño, no resultado.
 
 El diseño vigente es el del [ADR 0029](docs/adr/0029-un-solo-proyecto.md), que manda sobre
 [`docs/CONTRATO.md`](docs/CONTRATO.md) donde choquen. Las demás decisiones están en

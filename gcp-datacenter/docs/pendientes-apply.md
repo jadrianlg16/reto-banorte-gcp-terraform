@@ -216,7 +216,13 @@ Verificado en parte el 2026-12-02: el segundo plan sin cambios, con `drift.yml` 
 `tf-read`), que dio `No changes. Your infrastructure matches the configuration.` en las ocho
 raíces de las etapas 1 a 3 y no abrió incidencias de deriva; y en `0-bootstrap`, con `terraform
 plan -detailed-exitcode` = 0 después de migrar el estado. Hicieron falta dos arreglos de cambios
-perpetuos (punto 48). El destroy de dev no se ha corrido.
+perpetuos (punto 48).
+Falló el 2026-12-02 con `destroy.yml` (46981969680, `incluir_red = false`) en lo de "sin
+huérfanos": `3-workloads/envs/dev` se destruyó entero (`Apply complete! Resources: 0 added, 0
+changed, 28 destroyed.`), pero la búsqueda de huérfanos encontró un respaldo de Cloud SQL que la
+instancia conservó al borrarse (`retain_backups_on_delete = true`, punto 85). Borrado a mano el
+respaldo, el segundo intento siguió en rojo por la entrada que Cloud Asset no quita. El spoke
+(`incluir_red`) no se destruyó: punto 87.
 
 **12. Protección de rama, comprobaciones obligatorias y revisores de `common` y `prod`.**
 Qué: que el plan de GitHub del equipo permita proteger `main` con las comprobaciones
@@ -1057,6 +1063,24 @@ Si falla: un recurso que GCP deja a propósito y sale como huérfano: agregar la
 `scripts/destroy-orphans.py` con su motivo y su fuente, y su caso en `scripts/selftest.sh`. Si el
 índice tarda más, subir `ORPHAN_ATTEMPTS` u `ORPHAN_WAIT_SECONDS` en `destroy.yml` o volver a
 lanzar el flujo (las raíces vacías se saltan y solo corre la búsqueda).
+Verificado en parte el 2026-12-02 con `destroy.yml` (46981969680): el flujo destruyó
+`3-workloads/envs/dev` (28 recursos) y los trabajos `plan -destroy` y `destroy` de la raíz
+pasaron; Cloud Asset trajo lo que `destroy-orphans.py` necesita para reconocer 46 recursos
+esperados. Los dos primeros listados (a los 0 y 5 min) dijeron "quedan recursos" sin decir cuáles
+(el flujo manda esa salida a `/dev/null`, `destroy.yml:228`); en el tercero, a los 11 min, solo
+quedaba una entrada. No se probó `entorno=prod` por API.
+Falló el 2026-12-02 la salida con 0 del trabajo de huérfanos: `HUERFANO
+sqladmin.googleapis.com/BackupRun .../instances/bnt-dev-data-sql-usc1/backupRuns/<id> [RUNNING]`.
+No es un recurso que GCP deje por su cuenta: `modules/cloud-sql/main.tf:83` fija
+`retain_backups_on_delete = true` en todos los entornos, y `gcloud sql backups list` mostró el
+respaldo automático de dev con `INSTANCE_DELETION_TIME`. Se borró a mano con el sí del dueño
+(`gcloud sql backups delete`); la entrada `sqladmin.googleapis.com/Backup` de Cloud Asset se fue
+en menos de un minuto, la de `BackupRun` no (sin `updateTime`), y `gh run rerun --failed`
+(intento 2, de 01:37 a 01:48 UTC del 3 dic) siguió en rojo solo por ella.
+Propuestas no construidas: `retain_backups_on_delete = var.environment == "prod"` en el módulo
+(dev y qa no conservarían respaldos al destruirse; necesita un `apply.yml` antes del destroy), y
+en `destroy-orphans.py` contrastar un `BackupRun` con `gcloud sql backups list` antes de llamarlo
+huérfano, con su caso en `selftest.sh`.
 
 **86. Bóveda de Backup and DR en el destroy.**
 Qué: con `enable_backup = true` (ejemplos de dev y qa), la bóveda tiene retención forzada de 30
@@ -1105,6 +1129,9 @@ Dónde: `stages/3-workloads/envs/*/data.tf:107`; `modules/storage/variables.tf:2
 `destroy-plan-check.py` lo avisa.
 Si falla: propuesta no construida: `force_destroy = var.environment != "prod"` en la raíz (el
 módulo ya lo prohíbe en prod), aplicado antes del destroy.
+Verificado el 2026-12-02 con `destroy.yml` (46981969680): el bucket de la aplicación de dev, sin
+objetos, se borró sin `force_destroy` (`module.storage.google_storage_bucket.this: Destruction
+complete`). Con objetos sigue sin probarse.
 
 ## 3.10 Agregados por el rediseño a un solo proyecto (24 nov 2026)
 
@@ -1356,9 +1383,13 @@ Dónde: `stages/2-networks/firewall.tf:22`; `stages/2-networks/README.md` (marca
 Si falla: agregar una regla `allow` desde `onprem_cidrs`, TCP y UDP 53 (lo dice el código).
 Verificado en parte el 2026-12-02 con `apply.yml` (46933340320, hub): con la política de la VPC
 hub se crearon dos gateways de HA VPN, cuatro túneles y cuatro sesiones BGP, y la traza de la
-prueba de humo de dev llegó a un túnel (punto 6). El estado de los túneles y de las sesiones no
-se leyó (HYPOTHESIS que estén arriba), y las consultas de on-premises al DNS entrante no se
-probaron.
+prueba de humo de dev llegó a un túnel (punto 6). Las consultas de on-premises al DNS entrante no
+se probaron.
+Verificado el 2026-12-02 con `gcloud compute vpn-tunnels list` (21:52 UTC): los cuatro túneles en
+`ESTABLISHED`; y con `gcloud compute routers get-status <router> --region us-central1` (22:12 UTC):
+en el router del hub, las dos sesiones BGP con on-premises en `UP` / `Established`, con 1 ruta
+aprendida cada una; en el de `onprem-sim`, las dos en `UP` / `Established`, con 5 rutas
+aprendidas cada una. La política de firewall de red del hub no impide que suban.
 
 **113. Zona del entorno adjunta a la VPC hub.**
 Qué: que `tf-net-<env>` pueda adjuntar la zona del entorno a la VPC hub del mismo proyecto
@@ -1737,7 +1768,9 @@ Si falla: dejar `GCP_DISABLED_ENVS` vacía (todos los entornos se despliegan) y 
 condición del trabajo que no corrió o que corrió de más (propuesta).
 Verificado en parte el 2026-12-02 con `apply.yml` (46933340320): con dev encendido y su prueba de
 humo en rojo, `qa / 2-networks`, `qa / 3-workloads`, `prod / 2-networks` y `prod / 3-workloads`
-se saltaron (`skipped`). `GCP_DISABLED_ENVS` no se usó.
+se saltaron (`skipped`). `GCP_DISABLED_ENVS` no se usó en esa ejecución. Quedó en `dev` el
+2026-12-02, justo antes del destroy de dev (46981969680); no ha corrido ningún `apply.yml` desde
+entonces, así que la omisión de los trabajos de dev sigue sin verse.
 
 **144. Patrones `!` de `paths` en `apply.yml`.**
 Qué: que un merge a `main` que solo cambia `gcp-datacenter/docs/**` o archivos `.md` de

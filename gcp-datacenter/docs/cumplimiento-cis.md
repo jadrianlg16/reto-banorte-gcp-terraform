@@ -324,7 +324,8 @@ el pendiente 56 y los pendientes 131 a 135.
 
 - **3.1**: borrar la red `default` del proyecto antes de `0-bootstrap` (ADR 0029 §6). Está en el
   paso 3 del runbook 01 y su evidencia en su sección Verificación (`gcloud compute networks list
-  --project=<proyecto>` sin `default`); falta hacerlo.
+  --project=<proyecto>` sin `default`). Hecho el 2026-12-01 en el proyecto real, antes de
+  `0-bootstrap` (punto 9 de los pendientes; [despliegue](despliegue-prueba-gratuita.md) §2.1).
 - Con organización, los pasos A a E de "Controles manuales del CIS" del runbook 01 (§5.2). Quedan
   como HYPOTHESIS en el runbook la ruta de los roles de administración, la 2SV por grupo de
   configuración, el filtro de `gcloud logging read`, cómo se vuelve a activar Access

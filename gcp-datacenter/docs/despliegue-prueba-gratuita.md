@@ -14,8 +14,7 @@ Convenciones:
 - Lo comprobado lleva fecha y comando o fuente; lo que no, **HYPOTHESIS**.
 - Los números de ejecución son de GitHub Actions (`apply.yml` salvo que se diga otro flujo); las
   horas, locales (UTC−6). Las duraciones salen de `createdAt` y `updatedAt` de `gh run view`.
-- Quedan dos resultados por registrar, con un comentario `PENDIENTE-RESULTADO`: el destroy de dev
-  y el PR bloqueado por una política (§4.1).
+- El destroy de dev y el PR bloqueado por una política se registraron el mismo 2 dic (§4.1, §6).
 - La especificación de Banorte se cita por sección, sin copiar su texto (contrato §1, regla 7).
 - Rutas relativas a `gcp-datacenter/`, salvo las que empiezan con `.github/`.
 
@@ -46,9 +45,11 @@ código enciende el diseño completo.
 
 Resultado al 2026-12-02: las cuatro etapas aplicadas en el proyecto, con las etapas 1 a 3 solo
 por el pipeline; Cloud Run detrás del balanceador con certificado válido en dev y prod; `drift.yml`
-sin cambios y sin recursos no administrados (§4 y §6). Falta el destroy de dev, el PR bloqueado
-por una política, borrar el proyecto el 3 dic y volver el repositorio a privado (`plan-cierre.md`,
-fases 6 y 8).
+sin cambios y sin recursos no administrados; un PR que viola dos políticas, en rojo; y dev
+destruido por `destroy.yml` (28 recursos), con la búsqueda de huérfanos en rojo por un respaldo
+retenido de Cloud SQL que después se borró a mano (§4 y §6). Por decisión del dueño, qa, prod, el
+hub y `1-base` siguen encendidos hasta el viernes 4 dic; ese día se borra el proyecto y el
+repositorio vuelve a privado (`plan-cierre.md`, fase 8).
 
 ---
 
@@ -59,7 +60,7 @@ fases 6 y 8).
 | Limitación | Fuente | Efecto en el diseño |
 |---|---|---|
 | Programa de 90 días con crédito. Mientras la cuenta esté en prueba no se pueden pedir aumentos de cuota, agregar GPU a las VM ni crear VM de Windows Server. Si se acaba el crédito o pasan los 90 días sin pasar a cuenta de pago, los recursos se detienen | [Funciones de la prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features), consultada el 2026-12-02 | Todo tiene que caber en las cuotas por defecto (§1.2). No se pasa a cuenta de pago (decisión D12 de `plan-cierre.md`): la prueba es un tope de gasto; si algo queda encendido por error, no hay cargo |
-| Crédito de 5,605.01 MXN, 100 % disponible, vigente del 2026-11-26 al 2027-02-25 | Leído el 2026-12-01 en la consola (Facturación → Créditos) por el dueño de la cuenta | Alcanza para el despliegue mínimo: el escenario B cuesta unos 60 a 85 USD en tres días (`plan-cierre.md` §1.3; precios de lista del 2026-11-23, estimación y no factura). La equivalencia en USD depende del tipo de cambio del día (HYPOTHESIS). El gasto real del 2 dic no está registrado en el repositorio |
+| Crédito de 5,605.01 MXN, 100 % disponible, vigente del 2026-11-26 al 2027-02-25 | Leído el 2026-12-01 en la consola (Facturación → Créditos) por el dueño de la cuenta | Alcanza para el despliegue mínimo: el escenario B cuesta unos 60 a 85 USD en tres días (`plan-cierre.md` §1.3; precios de lista del 2026-11-23, estimación y no factura). La equivalencia en USD depende del tipo de cambio del día (HYPOTHESIS). El 2026-12-02 a las 15:50 (hora local), con todo desplegado desde la mañana, la barra de la prueba gratuita de la consola mostraba 5,604.79 de crédito y 84 días restantes: el gasto del día todavía no se reflejaba (HYPOTHESIS: los cargos llegan a Facturación con retraso). El gasto real no está registrado en el repositorio |
 | La cuenta está en MXN | `plan-cierre.md`, versión revisada | `budget_amount` va en la moneda de la cuenta (`stages/0-bootstrap/variables.tf:265`): el presupuesto se escribe en pesos |
 | Un presupuesto cuenta los créditos como ahorro: el gasto real se calcula ya descontados, y si el costo después del ahorro no llega al umbral no se manda la alerta | [Presupuestos](https://docs.cloud.google.com/billing/docs/how-to/budgets), consultada el 2026-12-02 | Con `INCLUDE_ALL_CREDITS` el gasto medido quedaría en 0 mientras dure el crédito y el presupuesto no avisaría nunca. Se cambió a `EXCLUDE_ALL_CREDITS`, que mide el costo antes de créditos (PR #6, commit `5f2435a`, `stages/0-bootstrap/main.tf:283`) |
 
@@ -218,6 +219,10 @@ Fuentes: `git log` de `main`, los ADR y `gh run view`. Fechas de los commits (UT
 | 2026-12-02 | El plan de `pr.yml` del PR #14 marca un cambio perpetuo del escalado de Cloud Run y un rechazo de `resource_locations`; el plan local con los dominios reemplaza la verificación de disponibilidad borrando primero | La API devuelve `scaling` y la región del NEG como URL; una verificación que usa una alerta no se puede borrar | `pr.yml` 46965605317; PR #14 (`0596203`, 15:05) |
 | 2026-12-02, 15:09 | `domain_names` con nombres de sslip.io de las IP reales; certificados `ACTIVE` y respuesta 200 con TLS válido | Sin dominio propio (§1.3) | Ejecución 46971274044 |
 | 2026-12-02, 15:25 | Recursos no administrados con las formas reales de Cloud Asset; `drift.yml` sin cambios y con 0 no administrados | La corrida a mano dio 103 no administrados (punto 49) | PR #15 (`679ead0`, 15:23); `drift.yml` 46974125950 |
+| 2026-12-02, 15:23 | PR #16 de prueba (dirección en `europe-west1` con `managed_by = "manual"`): Conftest con 3 fallas y `plan-gate` en rojo; se cierra sin integrar | Criterio "el pipeline bloquea un PR" (§4.1) | `pr.yml` 46973830840 |
+| 2026-12-02, 16:07 | El dueño decide dejar qa, prod, el hub y `1-base` encendidos hasta el viernes 4 dic y borrar el proyecto ese día (enmienda a D14) | Queda crédito | `plan-cierre.md`, D14 |
+| 2026-12-02, 16:09 | `GCP_DISABLED_ENVS=dev` y destroy de dev: 28 recursos destruidos; la búsqueda de huérfanos, en rojo por el respaldo retenido de Cloud SQL | Criterio "`destroy` de dev sin huérfanos" | `destroy.yml` 46981969680 |
+| 2026-12-02, 19:13 | Respaldo retenido de dev borrado a mano con el sí del dueño; segundo intento de la búsqueda (19:37), en rojo por la entrada que Cloud Asset no quita | §4.1, §6 | `gcloud sql backups delete`; 46981969680, intento 2 |
 | 2026-12-02 | Este documento y los registros de `pendientes-apply.md` al día con el despliegue | — | Rama `verif/2026-12-02` |
 
 ---
@@ -231,8 +236,7 @@ Estados:
 - **Demostrado en parte:** una parte comprobada con evidencia; la fila dice qué falta.
 - **Diseñado y probado sin GCP:** construido y probado con proveedores simulados, Conftest o
   `selftest.sh`; no se despliega en este proyecto.
-- **Diseñado:** construido, sin resultado en GCP: no se desplegó o el 2 dic no se comprobó. Las
-  dos filas que esperan resultado llevan `PENDIENTE-RESULTADO`.
+- **Diseñado:** construido, sin resultado en GCP: no se desplegó o el 2 dic no se comprobó.
 - **Imposible en este proyecto:** lo impide la falta de organización o la prueba gratuita.
 - **Hueco:** no tiene lugar hoy (§5). **No construido:** fuera del diseño.
 
@@ -246,8 +250,8 @@ Estados:
 | CIS sin hallazgos críticos ni altos en SCC (Objetivos medibles y Criterios de aceptación) | Diseñado y probado sin GCP | checkov en cada PR, [`cumplimiento-cis.md`](cumplimiento-cis.md), ADR 0027. Activar SCC sin organización es HYPOTHESIS. El 2026-12-02 no se registró la activación de SCC ni sus hallazgos (no están en la evidencia del día): el criterio queda sin evaluar |
 | Despliegue limpio de las etapas en una organización de prueba, sin pasos manuales fuera de la etapa 0 (Criterios de aceptación) | Demostrado en parte, en el proyecto. Imposible en una organización | `0-bootstrap` demostrado el 2026-12-02 (§6). Las etapas 1 a 3 las aplicó solo `apply.yml`: `1-base`, hub y dev en 46933340320 (`1-base` empezó en 46929070967), qa y prod en 46941537473, Cloud Run y balanceadores en 46965091280. No fue limpio a la primera: siete PR de arreglo (§2, §3). Pasos a mano fuera de la etapa 0, a propósito: red `default`, APIs mínimas e imagen de prueba (runbook 01, guía E.3); la activación de SCC, también prevista a mano, no consta |
 | Segundo `plan` sin cambios (Criterios de aceptación) | Demostrado | `terraform plan -detailed-exitcode` dio 0 en `0-bootstrap` el 2026-12-02 (§6). `drift.yml` 46974125950: las ocho raíces de las etapas 1 a 3 con `No changes`, sin incidencias de deriva. Hicieron falta dos arreglos de cambios perpetuos (tablero, PR #12; escalado de Cloud Run, PR #14). Puntos 11 y 48 |
-| `destroy` de dev sin huérfanos (Criterios de aceptación) | Diseñado <!-- PENDIENTE-RESULTADO: destroy.yml de dev y su búsqueda de huérfanos (número de ejecución y resultado) --> | `destroy.yml`, `scripts/destroy-orphans.py`; puntos 11 y 85 a 89. `enable_backup = false` evita el freno de la bóveda |
-| El pipeline bloquea un PR que viola una política (Criterios de aceptación) | Diseñado <!-- PENDIENTE-RESULTADO: PR de prueba con la comprobación de Conftest en rojo (número de PR) --> | 12 reglas en `policies/`; `pr.yml`. Con `main` sin protección, lo que se demuestra es la comprobación en rojo, no que GitHub impida el merge (decisión D13) |
+| `destroy` de dev sin huérfanos (Criterios de aceptación) | Demostrado en parte: el destroy, sí; la búsqueda de huérfanos, en rojo | `destroy.yml` 46981969680 (2026-12-02, `incluir_red = false`): `3-workloads/envs/dev` destruido con `Apply complete! Resources: 0 added, 0 changed, 28 destroyed.` en 3.7 min (el spoke se queda a propósito). La búsqueda de huérfanos encontró 46 recursos esperados y **1 huérfano**: el respaldo automático de la instancia de Cloud SQL de dev, que Cloud SQL conservó al borrarla porque `modules/cloud-sql/main.tf:83` fija `retain_backups_on_delete = true` en todos los entornos. Se borró a mano con el sí del dueño (`gcloud sql backups delete`; después, `gcloud sql backups list` sin respaldos de dev), pero el índice de Cloud Asset siguió listando su `BackupRun` y el segundo intento (`gh run rerun --failed`) también salió en rojo por esa entrada. Puntos 11, 85 y 89. `enable_backup = false` evitó el freno de la bóveda (punto 86) |
+| El pipeline bloquea un PR que viola una política (Criterios de aceptación) | Demostrado (la comprobación en rojo) | PR #16 de prueba (rama `fix/prueba-politica`, nunca integrado): una dirección interna en `europe-west1` con `managed_by = "manual"` en `stages/3-workloads/envs/dev`. En `pr.yml` 46973830840 (commit `e2414f9`, 2026-12-02) el plan de dev se hizo y Conftest dio `29 tests, 26 passed, 0 warnings, 3 failures` (`required_labels` dos veces y `resource_locations`), con `plan-gate` en rojo. La primera versión (un bucket público, 46971469381) la frenó antes checkov en las revisiones estáticas. El PR se cerró sin integrar el mismo día. Con `main` sin protección, lo que se demuestra es la comprobación en rojo, no que GitHub impida el merge (decisión D13). 12 reglas en `policies/` |
 | Una VM de prod alcanza on-premises por IP privada y resuelve su DNS (Criterios de aceptación) | Diseñado; ruta de dev a on-premises demostrada en parte | Hub con HA VPN a `onprem-sim` y reenvío de DNS. La prueba de humo de dev pasó en 46941537473, 46965091280 y 46971274044: la Connectivity Test de dev a `onprem-sim` llega al túnel de la VPN y termina en `UNKNOWN_IP` porque no hay VM en el destino (se acepta, punto 50). La Connectivity Test de prod a `onprem-sim` y la VM DNS no se hicieron (no constan en la evidencia). Sin cómputo en prod no hay VM que pruebe el DNS; el MIG de prod necesita imagen endurecida (§2.4). Puntos 6, 7 y 128 a 130 |
 | Cada módulo con README, ejemplo funcional y al menos una prueba (Criterios de aceptación) | Demostrado en el repositorio | `ls modules/*/README.md`, `ls modules/*/examples/basic/main.tf` y `ls modules/*/tests/*.tftest.hcl`, cada uno con `\| wc -l` → 24 (2026-12-02); `bash scripts/docs.sh --check` → `PASS (33)`. Los ejemplos validan y planean; no se aplicaron |
 
@@ -264,7 +268,7 @@ Estados:
 | Balanceador interno para servicios internos (Componentes: balanceo) | Diseñado y probado sin GCP | Apagado por costo (§2.4); ADR 0005 y 0022 |
 | Cloud IDS (Componentes: seguridad perimetral) | No construido | Pendientes, §5; backlog M18 |
 | Zonas privadas por entorno y reenvío condicional a on-premises (Componentes: DNS) | Demostrado en parte | `stages/2-networks/dns.tf`, zonas de cada spoke; punto 7. El hub y los spokes crearon sus zonas (19, registros de 46933340320 y 46941537473), sus políticas de DNS y el reenvío. Sin VM, ninguna consulta se probó (puntos 7 y 36) |
-| HA VPN con dos túneles y BGP; Interconnect opcional (Componentes: conectividad híbrida) | Demostrado en parte, con on-premises simulado | `onprem-sim` y HA VPN entre VPC (ADR 0006); VPN de DR apagada; Interconnect solo como interruptor del módulo. El hub creó dos gateways de HA VPN (hub y `onprem-sim`), cuatro túneles y cuatro sesiones BGP en `us-central1` (46933340320). La traza de dev a on-premises pasa por un túnel, y como no hay ruta estática hacia on-premises (las únicas son la del VIP restringido y la de salida a Internet), la ruta salió de BGP: inferencia. El estado de los túneles y de las sesiones no se leyó (HYPOTHESIS que estén arriba) |
+| HA VPN con dos túneles y BGP; Interconnect opcional (Componentes: conectividad híbrida) | Demostrado en parte, con on-premises simulado | `onprem-sim` y HA VPN entre VPC (ADR 0006); VPN de DR apagada; Interconnect solo como interruptor del módulo. El hub creó dos gateways de HA VPN (hub y `onprem-sim`), cuatro túneles y cuatro sesiones BGP en `us-central1` (46933340320). La traza de dev a on-premises pasa por un túnel, y como no hay ruta estática hacia on-premises (las únicas son la del VIP restringido y la de salida a Internet), la ruta salió de BGP: inferencia. Comprobado el 2026-12-02: los cuatro túneles en `ESTABLISHED` y las cuatro sesiones BGP en `UP` / `Established` (`gcloud compute vpn-tunnels list` y `gcloud compute routers get-status`; punto 112) |
 | MIG con imagen endurecida, Shielded VM, autoescalado y autocuración (Componentes: cómputo virtual) | Diseñado y probado sin GCP | `modules/compute-mig`; Conftest `shielded_vm`. Apagado en el despliegue (§2.4) |
 | GKE privado y regional en prod, Workload Identity y Binary Authorization (Componentes: contenedores) | Diseñado y probado sin GCP; imposible sin dominio | `modules/gke`, ADR 0012 y 0024; exige `gke-security-groups@<dominio>` (§1.3) |
 | Cloud Run (Componentes: contenedores) | Demostrado en dev y prod | Detrás del balanceador (ADR 0020). Servicios con `Ready=True` (`gcloud run services list`, 2026-12-02 ~14:52) y la página del servicio por `https://<nombre>/` con 200 (46971274044). La URL `run.app` da 404: entrada solo interna y del balanceador (punto 16). La imagen del repositorio del entorno pasó Binary Authorization (punto 42) |
@@ -366,3 +370,19 @@ Estados:
   (por ejemplo 46933239651, 46940917549 y 46973889411), con las raíces saltadas: solo corrió el
   trabajo `GCP habilitado`, porque `GCP_ENABLED` valía `false` al integrar (aviso `GCP_ENABLED no
   es "true"` en las ocho, de 46827523037 a 46973889411; `gh run view <id> --log`).
+- **Destroy de dev:** `destroy.yml` 46981969680 (2026-12-02, 16:09 hora local; `entorno=dev`,
+  `incluir_red=false`), después de `GCP_DISABLED_ENVS=dev`. `plan -destroy` con `Plan: 0 to add, 0
+  to change, 28 to destroy.` y sin bloqueos de `destroy-plan-check.py` (`deletion_protection` ya
+  estaba en `false` en el estado de dev); `Apply complete! Resources: 0 added, 0 changed, 28
+  destroyed.` de 22:10:00 a 22:13:44 UTC (la instancia de Cloud SQL tardó 1m53s; el bucket, sin
+  objetos, se borró sin `force_destroy`, punto 89). La búsqueda de huérfanos listó tres veces
+  (300 s entre una y otra): 46 esperados (el spoke de dev, sus zonas de DNS, las cuentas de
+  ejecución y el contenedor del secreto, que conservan `2-networks` y `1-base`) y 1 huérfano, el
+  `BackupRun` de la instancia de dev. `gcloud sql backups list` mostró por qué: un respaldo
+  `AUTOMATED` de dev con `INSTANCE_DELETION_TIME` 22:11:47 UTC, retenido por
+  `retain_backups_on_delete = true` (`modules/cloud-sql/main.tf:83`). Con el sí del dueño se borró
+  (`gcloud sql backups delete`, 01:13 UTC del 3 dic); la entrada `Backup` de Cloud Asset
+  desapareció en menos de un minuto, pero la de `BackupRun` siguió (sin `updateTime`; las de qa y
+  prod tampoco se actualizan), y el segundo intento de la búsqueda (`gh run rerun --failed`, de
+  01:37 a 01:48 UTC) volvió a salir en rojo solo por ella. Cuándo la quita Cloud Asset es
+  HYPOTHESIS; el trabajo se puede volver a correr solo.

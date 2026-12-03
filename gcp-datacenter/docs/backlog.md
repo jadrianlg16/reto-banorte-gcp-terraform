@@ -22,8 +22,9 @@ prueba gratuita (primera cadena completa en verde: `apply.yml` 46941537473; `dri
 cambios y con 0 recursos no administrados: 46974125950). Las tareas cerradas ese día dicen
 **Hecho**, **Decidido** o **En parte** con su evidencia; el detalle está en
 [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) y en
-[`plan-cierre.md`](plan-cierre.md). Siguen abiertos: el `destroy` de dev (G10), el PR que viola
-una política (G9), borrar el proyecto el 3 dic, que decide el dueño, y volver el repositorio a
+[`plan-cierre.md`](plan-cierre.md). El PR que viola una política quedó en rojo (G9) y dev se
+destruyó (G10, con la búsqueda de huérfanos en rojo por un respaldo retenido). Siguen abiertos:
+borrar el proyecto el viernes 4 dic (decisión del dueño del 2 dic) y volver el repositorio a
 privado (G20).
 
 Cuando se cierre una tarea, márcala con la fecha y la evidencia (enlace a la ejecución, PR o
@@ -99,9 +100,9 @@ Las etapas 1 a 3 solo las aplica el pipeline. La etapa 0 es la única manual
 |---|---|---|---|
 | G6 | P0 | **En parte (2026-12-02): desplegado, con el tiempo medido por partes.** Escenario B con el balanceador solo en dev y prod. Los trabajos que crearon cada raíz por primera vez suman 34.1 min sin esperas; una corrida sin fallos en menos de 90 min no se midió (HYPOTHESIS; [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §4.1, punto 10). Desplegar el resto en modo mínimo y medir el tiempo (objetivo: menos de 90 min). Es el escenario B de la [estimación de costos](estimacion-de-costos.md): qa y prod sin GKE, MIG, Filestore, Memorystore ni balanceador interno, y 20.38 a 21.87 USD/día | Criterio "despliegue limpio" |
 | G7 | P1 | **Hecho el 2026-12-02:** `drift.yml` 46974125950, las ocho raíces sin cambios. `drift.yml` en verde después del despliegue mínimo | Criterio "segundo `plan` sin cambios" (pendientes 11 y 80) |
-| G8 | P0 | **En parte:** grabadas el 2026-12-02 `0-bootstrap`, las ejecuciones de `apply.yml` y `drift.yml` ([plan de la presentación](plan-presentacion-final.md) §2, "Grabaciones del 2026-12-02"); faltan escenas. Ensayo de la grabación y grabación de las escenas 0 a 7 del plan de la presentación (§2), sobre una ejecución ya probada | Video en bruto (F5) |
-| G9 | P1 | **En curso:** PR #16 (`fix/prueba-politica`, no se integra); su resultado se registra aparte. PR de prueba que viole una política y quede bloqueado (escena 2) | Criterio "el pipeline bloquea un PR" (pendientes 12 y 51) |
-| G10 | P1 | **Pendiente** al 2026-12-02. `destroy.yml` de dev en verde, con la búsqueda de huérfanos (escena 7). Después, `GCP_DISABLED_ENVS=dev` para que el siguiente push a `main` no lo vuelva a crear | Criterio "`destroy` de dev sin huérfanos" (pendientes 11, 85, 86, 87, 89 y 143; el 140, cuando se destruya un entorno con GKE) |
+| G8 | P0 | **En parte:** grabadas el 2026-12-02 las escenas 0, 2, 3, 4, 6 y 7 ([plan de la presentación](plan-presentacion-final.md) §2, "Grabaciones del 2026-12-02"); falta la escena 1 y la edición. Ensayo de la grabación y grabación de las escenas 0 a 7 del plan de la presentación (§2), sobre una ejecución ya probada | Video en bruto (F5) |
+| G9 | P1 | **Hecho el 2026-12-02:** PR #16 (`fix/prueba-politica`): Conftest con 3 fallas y `plan-gate` en rojo en `pr.yml` 46973830840; grabado y cerrado sin integrar ([despliegue](despliegue-prueba-gratuita.md) §4.1). PR de prueba que viole una política y quede bloqueado (escena 2) | Criterio "el pipeline bloquea un PR" (pendientes 12 y 51) |
+| G10 | P1 | **En parte el 2026-12-02:** `destroy.yml` 46981969680 destruyó dev (28 recursos) y `GCP_DISABLED_ENVS=dev` quedó puesta; la búsqueda de huérfanos salió en rojo por un respaldo retenido de Cloud SQL, borrado después a mano, cuya entrada sigue en Cloud Asset (pendientes 11 y 85). `destroy.yml` de dev en verde, con la búsqueda de huérfanos (escena 7). Después, `GCP_DISABLED_ENVS=dev` para que el siguiente push a `main` no lo vuelva a crear | Criterio "`destroy` de dev sin huérfanos" (pendientes 11, 85, 86, 87, 89 y 143; el 140, cuando se destruya un entorno con GKE) |
 
 ### Después del ensayo: criterios que piden el diseño completo
 
@@ -116,7 +117,7 @@ Las etapas 1 a 3 solo las aplica el pipeline. La etapa 0 es la única manual
 | G17 | P1 | **En curso** (rama `verif/2026-12-02`): al 2026-12-02, 21 puntos con un registro "Verificado" y 20 solo "Verificado en parte"; los marcadores de la §4 se revisaron contra el código de `679ead0`. Marcar cada punto de `pendientes-apply.md` comprobado y cada marcador `VERIFICAR-EN-APPLY` resuelto | Puntos, al 24 nov 2026 (código de `a3d1f62`): 124 abiertos de 149 (15 obsoletos y 10 resueltos en el código), con los comandos del inicio de `pendientes-apply.md`: `grep -cE '^\*\*[0-9]+\. ' docs/pendientes-apply.md` y los mismos filtrados por `Obsoleto por el ADR 0029` y `Resuelto en el código`. Marcadores: 136 líneas en los `.tf` (`grep -rn "VERIFICAR-EN-APPLY" modules stages --include=*.tf \| wc -l`, desde `gcp-datacenter/`) y 118 filas en la §4 de `pendientes-apply.md` (`verificar_marcadores.py`: "malas: 0; marcadores sin fila: 0"); los de `envs/*` cuentan una vez por los tres entornos |
 | G18 | P2 | Regenerar al menos un plan de ejemplo de Conftest por regla desde un plan real | Pendientes, §5, "Planes de ejemplo de Conftest"; puntos 146 y 147 |
 | G19 | P2 | Terratest y prueba de extremo a extremo contra GCP, de preferencia en un proyecto de pruebas aparte | Pendientes, §5, "Terratest y prueba de extremo a extremo sin ejecutar" (puntos 119, 120, 145, 148 y 149); `terratest.yml` en verde |
-| G20 | P0 | **Pendiente:** el destroy de dev, borrar el proyecto (el 3 dic, si el dueño lo confirma) y volver el repositorio a privado (`plan-cierre.md`, fase 8). Apagar todo al terminar: `destroy.yml` de dev y qa; después, la persona dueña borra el proyecto o desmonta a mano el hub, `1-base` y la etapa 0, y desvincula la facturación | Costo en cero |
+| G20 | P0 | **Pendiente:** borrar el proyecto el viernes 4 dic (decisión del dueño del 2 dic; dev ya destruido) y volver el repositorio a privado (`plan-cierre.md`, fase 8). Apagar todo al terminar: `destroy.yml` de dev y qa; después, la persona dueña borra el proyecto o desmonta a mano el hub, `1-base` y la etapa 0, y desvincula la facturación | Costo en cero |
 
 De los nueve criterios de aceptación del README, solo "cada módulo tiene README, ejemplo y prueba"
 está demostrado completo sin GCP. Los otros ocho se cierran con G6, G7, G9, G10, G11, G12, G14 y

@@ -153,7 +153,10 @@ excluye. No se abre la página de IAM: enseña los miembros `user:` y `group:`.
 | 3 | Las siete ejecuciones de `apply.yml` del día. Completas: 46933340320 (prueba de humo en rojo), **46941537473 (primera cadena completa en verde: la que sirve para la escena)**, 46958993442 (falla de Cloud Run), 46965091280 y 46971274044 (en verde). 46824239644 (falla en `init`) también; de 46929070967 solo sirven los primeros 5 min, porque la PC se bloqueó. Después del PR #8 (00:48) la sesión de Windows se bloqueó (00:49) y el relanzamiento esperó a las 10:50 (46929070967) |
 | 5 | Solo la prueba de humo dentro de las ejecuciones de `apply.yml`; sin Connectivity Test aparte ni VM DNS |
 | 6 | `drift.yml` 46974125950, completa |
-| 1, 2, 4 y 7 | Sin grabación al escribir esta nota. La escena 2 (PR #16) se graba junto con el destroy de dev (escena 7) |
+| 2 | El PR #16 en la terminal (solo lectura): el PR, su diff, la dirección en `europe-west1`, `gh pr checks` con el plan de dev y `plan-gate` en rojo y las tres fallas de Conftest (unos 66 s, completo). Lo complementa el comentario del plan en el PR |
+| 4 | Recorrido por la consola en Edge InPrivate (unos 7 min en bruto), en el orden de la lista de arriba, sin IAM ni Facturación. Las páginas se abrieron por URL, sin desplazarse: lo que quedó debajo del borde (el peering de qa, la columna de IP pública de Cloud SQL) no se ve |
+| 7 | `destroy.yml` 46981969680 seguida con `gh run watch` desde unos 2 min después de lanzarla hasta el final (unos 14.7 min): el lanzamiento y `GCP_DISABLED_ENVS=dev` no están en cámara (los hizo, fuera de la terminal grabada, el guion de una terminal anterior mal cerrada); sí se ven las variables y la ejecución en `gh run list`. El destroy de `3-workloads` en verde (28 recursos) y la búsqueda de huérfanos en rojo por un respaldo retenido de Cloud SQL ([despliegue](despliegue-prueba-gratuita.md) §4.1). Aparte, unos 12.6 min: `gh run rerun --failed` en cámara después de borrar el respaldo, también en rojo por la entrada que Cloud Asset no quita |
+| 1 | Sin grabación |
 
 Para la lámina de resultados: `apply.yml` necesitó cuatro intentos y tres arreglos (PR #8, #10
 y #11) hasta la primera cadena completa en verde; no se dice "de principio a fin sin errores" de
