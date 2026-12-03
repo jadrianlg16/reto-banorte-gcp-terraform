@@ -128,11 +128,16 @@ check "unmanaged-resources: sin la regla de imágenes, la imagen del repositorio
 # Google (ruta default-route-r-, direcciones de reenvío de DNS, Cloud NAT y Cloud Run, respaldo de
 # Cloud SQL). Salen la zona y el servicio manuales con sus hijos, el node pool manual (también con
 # su padre declarado) y una dirección con nombre parecido (nat-auto-ip-manual).
+# Endpoint privado del plano de control de GKE con PSC (drift.yml 47087125439, 2026-12-03): se
+# permiten los 8 del listado real (2 subredes gke-…-pe-subnet, 2 namespaces goog-psc-default, 2
+# servicios gk3-…-pe y sus 2 endpoints default); salen una subred con forma de GKE de un clúster
+# fuera de la convención, un namespace con otro nombre y el servicio y el endpoint de otro
+# endpoint de PSC dentro de goog-psc-default.
 um --assets "$u/assets-servicios.json" --state "$u/servicios.state.json" >"$tmp/out-svc.txt" 2>&1
 check "unmanaged-resources: servicios: sale con 1 por lo manual" 1 $?
 grep '^NO ADMINISTRADO ' "$tmp/out-svc.txt" >"$tmp/got-svc.txt"
 if diff -u "$u/expected-servicios.txt" "$tmp/got-svc.txt"; then
-  echo "OK    unmanaged-resources: servicios: exactamente los 6 recursos manuales esperados"
+  echo "OK    unmanaged-resources: servicios: exactamente los 10 recursos manuales esperados"
 else
   echo "FALLA unmanaged-resources: servicios: la lista de no administrados no coincide"
   cat "$tmp/out-svc.txt"
@@ -140,8 +145,14 @@ else
 fi
 grep -q '^  administrados por Terraform: 4$' "$tmp/out-svc.txt" &&
   grep -q '^  hijos de un recurso administrado: 3$' "$tmp/out-svc.txt" &&
-  grep -q '^  permitidos por regla: 5$' "$tmp/out-svc.txt"
-check "unmanaged-resources: servicios: zona por ID, política, servicio y clúster administrados (4), 2 registros y 1 revisión hijos (3), ruta, 3 direcciones y respaldo permitidos (5)" 0 $?
+  grep -q '^  permitidos por regla: 13$' "$tmp/out-svc.txt"
+check "unmanaged-resources: servicios: zona por ID, política, servicio y clúster administrados (4), 2 registros y 1 revisión hijos (3), ruta, 3 direcciones, respaldo y 8 del PSC de GKE permitidos (13)" 0 $?
+# Los 8 del PSC de GKE los permiten sus reglas y no otra: sin ellas salen los 8 (10 + 8).
+grep -v -e 'goog-psc-default' -e 'pe-subnet' scripts/unmanaged-allowlist.txt >"$tmp/allow-sin-psc.txt"
+um --assets "$u/assets-servicios.json" --state "$u/servicios.state.json" --allowlist "$tmp/allow-sin-psc.txt" \
+  >"$tmp/out-svc-psc.txt" 2>&1
+check "unmanaged-resources: servicios: sin las reglas del PSC de GKE salen los 8 (18)" 18 \
+  "$(grep -c '^NO ADMINISTRADO ' "$tmp/out-svc-psc.txt")"
 # La revisión es hija por su padre declarado, no por la ruta: sin parentFullResourceName sale.
 "$PY" -c '
 import json, sys

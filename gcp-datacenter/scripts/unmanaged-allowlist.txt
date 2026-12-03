@@ -50,6 +50,38 @@
 ^container\.googleapis\.com/NodePool .*/nodePools/default-pool( |$)  # pool por defecto que GKE crea y Terraform elimina (remove_default_node_pool) mientras el índice se actualiza
 ^cloudbilling\.googleapis\.com/ProjectBillingInfo  # facturación del proyecto: atributo de google_project, no un recurso aparte
 
+# Endpoint privado del plano de control de GKE con Private Service Connect (clústeres privados de
+# 3-workloads con master_ipv4_cidr_block = gke_master). Comprobado el 2026-12-03 con `drift.yml`
+# 47087125439 en el proyecto real: con GKE recién encendido en prod (`bnt-prod-app-gke` en
+# us-central1 y `bnt-prod-app-gke-dr` en us-east4) las 8 raíces salieron sin cambios y el trabajo
+# de recursos no administrados reportó 8, ninguno en un estado de Terraform. Por clúster:
+# - la subred gke-<clúster>-<hex:8>-pe-subnet (purpose PRIVATE en la VPC del spoke, según
+#   `gcloud compute networks subnets list`);
+# - en Service Directory, el namespace goog-psc-default de la región del clúster, el servicio
+#   gk3-<clúster>-<hex:8>-<hex:8>-pe y su endpoint default.
+# Fuentes de Google:
+# - con master-ipv4-cidr, GKE crea una subred nueva con ese rango para la IP interna del plano de
+#   control (https://docs.cloud.google.com/kubernetes-engine/docs/how-to/private-clusters);
+# - GKE crea solo, sin costo, el endpoint de PSC y la regla de reenvío del plano de control, con
+#   nombre gke-<clúster>-<hash:8>-<uuid:8>-pe (la página lo dice de los clústeres de nodos
+#   públicos anteriores al 2022-01-30), y borrarlos causa fallas de red en el clúster
+#   (https://docs.cloud.google.com/kubernetes-engine/docs/concepts/private-service-connect);
+# - todo endpoint de PSC nuevo hacia un servicio publicado se registra solo en Service Directory:
+#   en goog-psc-default si no se elige namespace, con un servicio que lleva el nombre de la regla
+#   de reenvío y un endpoint `default`; al borrar el endpoint, el namespace no se borra
+#   (https://docs.cloud.google.com/vpc/docs/configure-private-service-connect-services).
+# La documentación no da el sufijo -pe-subnet de la subred ni el prefijo gk3- del servicio: esas
+# formas se tomaron del listado real. HIPÓTESIS: que se mantengan en otras versiones de GKE y en
+# los clústeres de dev y qa, y que la subred -pe-subnet tenga el rango gke_master (no se revisó
+# su rango; pendiente 8 del contrato). Las reglas piden el nombre de clúster de la convención
+# (<prefix>-<env>-<app>-gke[-dr], CONTRATO §4.2) y la forma exacta de cada recurso; no ven el
+# purpose de la subred. Una subred o un namespace con otro nombre, o un servicio de otro endpoint
+# de PSC dentro de goog-psc-default, siguen saliendo como no administrados.
+^compute\.googleapis\.com/Subnetwork projects/[0-9]+/regions/[a-z0-9-]+/subnetworks/gke-[a-z0-9-]+-gke(-dr)?-[0-9a-f]{8}-pe-subnet( |$)  # subred del endpoint privado del plano de control que crea GKE (comprobado el 2026-12-03)
+^servicedirectory\.googleapis\.com/Namespace projects/[0-9]+/locations/[a-z0-9-]+/namespaces/goog-psc-default( |$)  # namespace por defecto de Service Directory para los endpoints de PSC (comprobado el 2026-12-03)
+^servicedirectory\.googleapis\.com/Service projects/[0-9]+/locations/[a-z0-9-]+/namespaces/goog-psc-default/services/gk3-[a-z0-9-]+-gke(-dr)?-[0-9a-f]{8}-[0-9a-f]{8}-pe( |$)  # servicio de Service Directory del endpoint de PSC del plano de control de GKE (comprobado el 2026-12-03)
+^servicedirectory\.googleapis\.com/Endpoint projects/[0-9]+/locations/[a-z0-9-]+/namespaces/goog-psc-default/services/gk3-[a-z0-9-]+-gke(-dr)?-[0-9a-f]{8}-[0-9a-f]{8}-pe/endpoints/default( |$)  # endpoint default de ese servicio (comprobado el 2026-12-03)
+
 # Direcciones que reserva Google para un servicio que declara el código. Comprobado el 2026-12-02
 # en el listado del proyecto real: Cloud Asset no trae el campo description en ninguna de las
 # tres familias, así que cada regla se apoya en el nombre, el estado de la dirección y el recurso
