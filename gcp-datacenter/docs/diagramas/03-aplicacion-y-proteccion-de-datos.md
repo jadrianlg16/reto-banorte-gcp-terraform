@@ -1,7 +1,11 @@
 # Diagrama 3: aplicación y protección de datos
 
 Camino de una solicitud hasta los datos de prod y los controles que encuentra. dev y qa tienen
-la misma forma con menos piezas encendidas y sin DR. Es diseño: nada se ha aplicado.
+la misma forma con menos piezas encendidas y sin DR. Es el diseño. El 2026-12-02 se aplicó en el
+proyecto real el escenario B: balanceador externo con Cloud Armor y Cloud Run en dev y prod,
+Cloud SQL en los tres entornos y sin GKE, MIG, Filestore, Memorystore, Backup and DR ni DR
+([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)). El PNG sigue dibujando el
+diseño completo de prod.
 
 ![Aplicación y datos de prod: del usuario a la base de datos](img/03-aplicacion-y-datos.png)
 

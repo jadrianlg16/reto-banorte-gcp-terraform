@@ -1,8 +1,11 @@
 # Diagrama 1: vista general, gobierno y acceso
 
 Todo vive en un solo proyecto de Google Cloud ([ADR 0029](../adr/0029-un-solo-proyecto.md)).
-Este diagrama muestra quién crea qué, cómo entra el pipeline y qué separa a los entornos. Es
-diseño: nada se ha aplicado.
+Este diagrama muestra quién crea qué, cómo entra el pipeline y qué separa a los entornos. Es el
+diseño; el 2026-12-02 se aplicó en el proyecto real sin organización, con la política de
+denegación apagada (nodo marcado abajo) y el escenario B
+([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)). El PNG sigue dibujando el
+diseño completo.
 
 ![Vista general: un proyecto, tres entornos y un pipeline](img/01-vista-general.png)
 
@@ -28,7 +31,7 @@ flowchart TB
       wif["Pool y proveedor de WIF<br/>attribute_condition: repository_id y repository_owner_id<br/>attribute.deploy: main + flujo del repo + environment"]
       sas["9 cuentas del pipeline<br/>bnt-tf-base · bnt-tf-net · bnt-tf-net-{env}<br/>bnt-tf-wl-{env} · bnt-tf-read"]
       roles["4 roles personalizados del proyecto"]
-      deny["Etiqueta bnt-proteccion = etapa-0<br/>política de denegación del proyecto"]
+      deny["Etiqueta bnt-proteccion = etapa-0<br/>política de denegación del proyecto<br/>solo con organización: las dos apagadas en el proyecto real<br/>(enable_deny_policy y enable_protection_tags = false,<br/>ADR 0029 enmienda 2026-12-02)"]
       budget["Presupuesto del proyecto"]
       orgc["Solo con org_id: políticas de organización en el proyecto<br/>con access_policy_id: VPC-SC en dry-run"]
     end
@@ -54,7 +57,7 @@ flowchart TB
   sas -- "bnt-tf-net (common) y bnt-tf-net-{env} ({env})" --> N2
   sas -- "bnt-tf-wl-{env} ({env})" --> W3
   runsa -. "tf-wl-{env} solo adjunta las de su entorno" .-> W3
-  deny -. "niega a las 9 cuentas" .-> state
+  deny -. "niega a las 9 cuentas (solo con organización)" .-> state
 ```
 
 ## Cómo se lee

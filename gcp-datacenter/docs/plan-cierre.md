@@ -10,6 +10,27 @@ Lo que no está comprobado va marcado **HYPOTHESIS**. Costos: precios de lista l
 - **Facturación:** la cuenta está en **MXN** y el usuario tiene `roles/billing.admin` en ella. El compañero ya no hace falta para nada.
 - **Sufijos:** `name_suffix` (`stages/1-base/variables.tf:34`) y `bucket_name_suffix` (`stages/3-workloads/envs/*/variables.tf:577`) existen.
 
+**Estado al 2026-12-02** (detalle y evidencia en [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §3 y §6; horas locales):
+
+| Fase | Estado | Evidencia |
+|---|---|---|
+| 0 y 1 | Hecho | Decisiones de la sección 4 tomadas el 2026-12-01; crédito leído (5,605.01 MXN, `despliegue-prueba-gratuita.md` §1.1); `main` al día con los PR #5 a #7 |
+| 2 | Hecho | `0-bootstrap` aplicado a mano de 00:05 a 00:11 y grabado; segundo plan con el backend `gcs` sin cambios |
+| 3 | Hecho | Variables de GitHub; la primera subida de `GCP_TFVARS_JSON` desde PowerShell 5.1 llevó BOM y se volvió a subir desde Git Bash ([transferencia](transferencia-de-conocimiento.md)) |
+| 4 | Hecho en el cuarto intento | 46824239644 (`init`, PR #8), 46929070967 (`1-base`, PR #10), 46933340320 (prueba de humo, PR #11) y 46941537473, la primera cadena completa en verde. Arreglo del tablero de dev: PR #12 |
+| 5 | Hecho | 46958993442 falla (Artifact Registry Reader, PR #13); 46965091280 en verde con Cloud Run, balanceador y Cloud Armor en dev y prod; 46971274044 en verde con nombres de sslip.io y certificados `ACTIVE` (PR #14 antes) |
+| 6.1 | Hecho | `drift.yml` 46974125950: ocho raíces sin cambios y 0 recursos no administrados, después del PR #15 |
+| 6.2 | Hecho | Recorrido por la consola grabado el 2026-12-02 (escena 4, unos 7 min en bruto): redes, peerings, VPN y BGP, Cloud Run, balanceadores, Cloud Armor, la aplicación por HTTPS en dev y prod, Cloud SQL, KMS, Secret Manager (solo nombres), Artifact Registry, Storage, Monitoring y Logging. Sin IAM ni Facturación |
+| 6.3 | Hecho | PR #16 (`fix/prueba-politica`): Conftest con 3 fallas y `plan-gate` en rojo en `pr.yml` 46973830840; grabado y cerrado sin integrar ([despliegue](despliegue-prueba-gratuita.md) §4.1) |
+| 6.4 | No se hizo | Sin VM DNS ni MIG de prod (D10) |
+| 6.5 | Sin registro | La activación de SCC no consta en la evidencia |
+| 6.6 | En parte | `destroy.yml` 46981969680: dev destruido (28 recursos), grabado; búsqueda de huérfanos en rojo por un respaldo retenido de Cloud SQL, borrado a mano con el sí del dueño, cuya entrada sigue en Cloud Asset (segundo intento también en rojo). `GCP_DISABLED_ENVS=dev` |
+| 6.7 | En curso | Esta rama, `verif/2026-12-02` |
+| 7 | En parte | Evidencia y grabaciones fuera del repositorio ([plan de la presentación](plan-presentacion-final.md) §2, "Grabaciones del 2026-12-02"); edición del video y entregables, pendientes |
+| 8 | Pendiente | Cambio del 2026-12-02 (decisión del dueño, enmienda a D14): como queda crédito, el proyecto sigue encendido (qa, prod, hub y `1-base`) hasta el viernes 4 dic y se borra ese día; después, volver el repositorio a privado y desvincular la facturación |
+
+Riesgos de la sección 5 resueltos el 2026-12-02: R1 (crédito leído), R2 y R4 (las dos políticas de Cloud Armor, los routers, la VPN, los peerings y las tres instancias de Cloud SQL se crearon dentro de la cuota), R3 (etiquetas seguras con padre proyecto creadas en los spokes, punto 110), R5 en lo de Cloud SQL (la instancia REGIONAL de prod se creó; el tope de vCPU no se probó, no hay cómputo), R6 (WIF autenticó cada `apply`, puntos 123 y 156), R7 (huella del plan igual a la revisada y refresco con `tf-read` sin errores, puntos 50 y 117), R8 (la prueba de humo pasó después del PR #11; `UNKNOWN_IP` aceptado, punto 50), R9 (la imagen publicada por el dueño pasó Binary Authorization; el 403 era de lectura del repositorio, PR #13), R10 (sslip.io), R14 (la primera ejecución falló en cámara y se corrigió con PR) y R19 (0 no administrados después del PR #15). Siguen abiertos R12 (destroy del spoke), R13 (repositorio público), R15 (SCC sin organización), R16 (consumo después de cerrar el proyecto) y R18 (el presupuesto no avisa en prueba gratuita).
+
 ---
 
 ## 0. Resumen de las conclusiones
@@ -375,6 +396,9 @@ Hacer 6.6 **después** de grabar la consola (6.2): el recorrido enseña dev.
 
 ### Fase 8. Desmontaje y repositorio privado (3 dic, después de presentar; 1 h)
 
+Movida al viernes 4 dic por decisión del dueño del 2026-12-02 (enmienda a D14): queda crédito, así
+que qa, prod, el hub y `1-base` siguen encendidos hasta ese día.
+
 | # | Paso | Quién | Nota |
 |---|---|---|---|
 | 8.1 | **[GitHub]** `gh variable set GCP_DISABLED_ENVS --body "dev,qa"`; `gh workflow run destroy.yml --ref main -f entorno=qa -f confirmacion=qa` | Usuario | Opcional si se va a borrar el proyecto enseguida; suma evidencia |
@@ -454,7 +478,7 @@ Cada uno con las cuatro revisiones locales antes de proponerlo. Un merge de cód
 | D11 | Simulacro de DR | No hacerlo; entregarlo como diseñado y sin medir |
 | D12 | Pasar a cuenta de pago | No |
 | D13 | Protección de `main` y revisores | La decisión vigente es no ponerlos. Queda anotada en el punto 12; en el video se dice que el control mostrado es la comprobación en rojo |
-| D14 | Final del proyecto | Borrarlo el 3 dic después de presentar |
+| D14 | Final del proyecto | Borrarlo el 3 dic después de presentar. **Enmienda del 2026-12-02:** se borra el viernes 4 dic; hasta entonces siguen encendidos qa, prod, el hub y `1-base` (dev ya destruido) |
 | D15 | Quién revisa el video cuadro por cuadro y quién edita | Dos personas distintas de quien grabó |
 
 ---

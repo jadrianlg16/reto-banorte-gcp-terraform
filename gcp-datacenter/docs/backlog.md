@@ -17,6 +17,16 @@ Prioridades:
 - **P1:** necesario para cerrar los criterios de aceptación del README.
 - **P2:** mejora; el proyecto se puede entregar sin ella, con el hueco documentado.
 
+**Estado al 2026-12-02.** El escenario B se desplegó en el proyecto real, sin organización y en
+prueba gratuita (primera cadena completa en verde: `apply.yml` 46941537473; `drift.yml` sin
+cambios y con 0 recursos no administrados: 46974125950). Las tareas cerradas ese día dicen
+**Hecho**, **Decidido** o **En parte** con su evidencia; el detalle está en
+[`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) y en
+[`plan-cierre.md`](plan-cierre.md). El PR que viola una política quedó en rojo (G9) y dev se
+destruyó (G10, con la búsqueda de huérfanos en rojo por un respaldo retenido). Siguen abiertos:
+borrar el proyecto el viernes 4 dic (decisión del dueño del 2 dic) y volver el repositorio a
+privado (G20).
+
 Cuando se cierre una tarea, márcala con la fecha y la evidencia (enlace a la ejecución, PR o
 captura), igual que en [`pendientes-apply.md`](pendientes-apply.md). Las rutas son relativas a
 `gcp-datacenter/`. Los números de punto (`punto N`) son los de ese archivo; del 123 al 151 son
@@ -29,18 +39,18 @@ lista lo que esos arreglos ya cerraron en el código.
 
 | # | Prioridad | Tarea | Por qué | Cómo se cierra |
 |---|---|---|---|---|
-| D1 | P0 | Decidir si el proyecto estará dentro de una organización de GCP (dominio y Cloud Identity) o será un proyecto suelto con facturación | Sin organización no hay políticas de organización ni perímetro de VPC-SC. Varias filas del mapa CIS quedan como "Solo con organización" ([`cumplimiento-cis.md`](cumplimiento-cis.md)). Con organización, las políticas de organización y el perímetro en dry-run los aplica la persona de `0-bootstrap` (`stages/0-bootstrap/org.tf`); ninguna cuenta del pipeline recibe roles de organización (puntos 125 y 126) | Decisión anotada. Con organización, la persona llena `org_id`, `directory_customer_id` y, si hay política de acceso, `access_policy_id` en `0-bootstrap`, y tiene `roles/orgpolicy.policyAdmin` (y `roles/accesscontextmanager.policyAdmin` con `access_policy_id`) en la organización |
+| D1 | P0 | Decidir si el proyecto estará dentro de una organización de GCP (dominio y Cloud Identity) o será un proyecto suelto con facturación | Sin organización no hay políticas de organización ni perímetro de VPC-SC. Varias filas del mapa CIS quedan como "Solo con organización" ([`cumplimiento-cis.md`](cumplimiento-cis.md)). Con organización, las políticas de organización y el perímetro en dry-run los aplica la persona de `0-bootstrap` (`stages/0-bootstrap/org.tf`); ninguna cuenta del pipeline recibe roles de organización (puntos 125 y 126) | **Decidido (2026-12-01): proyecto sin organización** ([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §1.3; ADR 0029, enmienda del 2026-12-02). Con organización, la persona llena `org_id`, `directory_customer_id` y, si hay política de acceso, `access_policy_id` en `0-bootstrap`, y tiene `roles/orgpolicy.policyAdmin` (y `roles/accesscontextmanager.policyAdmin` con `access_policy_id`) en la organización |
 | D2 | P0 | Rol de cada integrante para su tarjeta de presentación, y si lleva foto | Lámina 15 del [plan de la presentación](plan-presentacion-final.md) (§5, punto 3) | Nombre, matrícula y rol de cada integrante entregados a quien arma la presentación |
 | D3 | P0 | Resto de las decisiones abiertas del plan de la presentación | Duración de la presentación y del video, si el video va dentro o aparte, quién narra y quién edita, Google Slides o PowerPoint (§5, puntos 1, 2 y 4) | Las cuatro respuestas anotadas en el plan |
-| D4 | P0 | Subir a GitHub la rama del rediseño (`feat/un-proyecto`, con lo integrado de R1 a R3) | El colaborador de GCP clona desde ahí; hoy la rama no tiene rama remota (`git branch -a`, 24 nov 2026) | `git push -u origin feat/un-proyecto` |
-| D5 | P0 | Agregar al colaborador de GCP al repositorio privado | Sin acceso no puede clonar ni lanzar flujos | GitHub → Settings → Collaborators |
-| D6 | P0 | Abrir el PR a `main` e integrarlo | `apply.yml` y `destroy.yml` solo corren desde `main`. Integrar a `main` dispara `apply.yml`; con `GCP_ENABLED` distinto de `"true"` no aplica nada en GCP | PR revisado e integrado |
-| D7 | P1 | Decidir el plan de GitHub | En un repositorio privado de cuenta gratuita no se pueden configurar entornos ni protección de rama (documentación de GitHub, [`pipeline.md`](pipeline.md) §4). Sin los entornos `common`, `dev`, `qa` y `prod`, los `apply` probablemente no obtengan credenciales (`attribute.deploy` exige el claim `environment`; HYPOTHESIS), y sin revisores `apply.yml` no se detiene antes de `common` y `prod` (pendiente 12) | Plan elegido (por ejemplo, GitHub Pro en la cuenta del dueño) antes de `GCP_ENABLED`, y anotado en el pendiente 12 |
-| D8 | P1 | "Deployment branches: `main`" en los cuatro entornos de GitHub (`common`, `dev`, `qa`, `prod`) | Las cuentas de raíz ya solo aceptan tokens de `_terraform-root.yml` en `main`, con `push` o `workflow_dispatch` y con su entorno (`attribute.deploy`, `stages/0-bootstrap/wif.tf:46`; puntos 123 y 156). La regla de GitHub queda como segunda barrera (pendiente 121) | Regla configurada y verificada como dice el pendiente 121 |
+| D4 | P0 | Subir a GitHub la rama del rediseño (`feat/un-proyecto`, con lo integrado de R1 a R3) | El colaborador de GCP clona desde ahí; hoy la rama no tiene rama remota (`git branch -a`, 24 nov 2026) | **Hecho el 2026-11-25:** la rama se subió y se integró con el PR #1 (D6) |
+| D5 | P0 | Agregar al colaborador de GCP al repositorio privado | Sin acceso no puede clonar ni lanzar flujos | **Sin objeto:** el despliegue lo hizo el dueño del repositorio, que es `owner` del proyecto ([`plan-cierre.md`](plan-cierre.md), encabezado) |
+| D6 | P0 | Abrir el PR a `main` e integrarlo | `apply.yml` y `destroy.yml` solo corren desde `main`. Integrar a `main` dispara `apply.yml`; con `GCP_ENABLED` distinto de `"true"` no aplica nada en GCP | **Hecho el 2026-11-25:** PR #1 (`feat/un-proyecto`) integrado a `main` (`7b1e4d5`; `gh pr view 1`) |
+| D7 | P1 | Decidir el plan de GitHub | En un repositorio privado de cuenta gratuita no se pueden configurar entornos ni protección de rama (documentación de GitHub, [`pipeline.md`](pipeline.md) §4). Sin los entornos `common`, `dev`, `qa` y `prod`, los `apply` probablemente no obtengan credenciales (`attribute.deploy` exige el claim `environment`; HYPOTHESIS), y sin revisores `apply.yml` no se detiene antes de `common` y `prod` (pendiente 12) | **Decidido:** GitHub Free con el repositorio público desde el 25 nov 2026 hasta el cierre, para tener entornos ([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §1.4; `plan-cierre.md`, D1). Con eso los `apply` de los cuatro entornos obtuvieron credenciales el 2026-12-02 (puntos 123 y 156) |
+| D8 | P1 | "Deployment branches: `main`" en los cuatro entornos de GitHub (`common`, `dev`, `qa`, `prod`) | Las cuentas de raíz ya solo aceptan tokens de `_terraform-root.yml` en `main`, con `push` o `workflow_dispatch` y con su entorno (`attribute.deploy`, `stages/0-bootstrap/wif.tf:46`; puntos 123 y 156). La regla de GitHub queda como segunda barrera (pendiente 121) | **En parte:** los cuatro entornos existen solo para `main` (guía, sección D.1; [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §1.4). La prueba del pendiente 121 con una rama de prueba no se hizo |
 | D9 | P1 | Aceptar o reducir el alcance de `tf-read` | Lee todos los estados, incluido el del hub con el secreto de la VPN, y la toma cualquier trabajo del repositorio, también uno sin entorno o fuera de `main` (pendientes 122 y 124) | Decisión anotada en el pendiente 122 |
 | D10 | P1 | Usuarios de GitHub del equipo en `CODEOWNERS` | Hoy tiene los marcadores `@PENDIENTE-red`, `@PENDIENTE-seguridad` y `@PENDIENTE-plataforma` (`../.github/CODEOWNERS`) | Marcadores reemplazados por usuarios reales |
-| D11 | P1 | Protección de `main` con las comprobaciones obligatorias de `pr.yml` (incluidas `plan-gate` y `go (vet y pruebas sin GCP)`) | Sin ella, un PR que viola una política o rompe las pruebas de Go no queda bloqueado de verdad (criterio "el pipeline bloquea un PR") | Configuración de [`pipeline.md`](pipeline.md) hecha, si el plan de GitHub lo permite |
-| D12 | P2 | Revisores en los entornos de GitHub `dev` y `qa` | La única barrera humana de `destroy.yml` es la confirmación escrita (pendientes, §5) | Revisores configurados, o la decisión de no hacerlo anotada |
+| D11 | P1 | Protección de `main` con las comprobaciones obligatorias de `pr.yml` (incluidas `plan-gate` y `go (vet y pruebas sin GCP)`) | Sin ella, un PR que viola una política o rompe las pruebas de Go no queda bloqueado de verdad (criterio "el pipeline bloquea un PR") | **Decidido: no se pone** (`plan-cierre.md`, D13). Lo que se demuestra es la comprobación en rojo, no que GitHub impida el merge (pendiente 12) |
+| D12 | P2 | Revisores en los entornos de GitHub `dev` y `qa` | La única barrera humana de `destroy.yml` es la confirmación escrita (pendientes, §5) | **Decidido: sin revisores** (`plan-cierre.md`, D13) |
 | D13 | P2 | Secreto `INFRACOST_API_KEY` | Sin él, `pr.yml` omite el costo por PR | Secreto creado, o la omisión aceptada |
 
 ## 2. Entrega final de la Fase 4 (equipo)
@@ -78,40 +88,42 @@ Las etapas 1 a 3 solo las aplica el pipeline. La etapa 0 es la única manual
 
 | # | Prioridad | Tarea | Cierra |
 |---|---|---|---|
-| G1 | P0 | La persona crea el proyecto y le vincula facturación. Si D1 dice "con organización": antes, dominio, Cloud Identity y organización | Requisito de todo lo demás |
-| G2 | P0 | Borrar la red `default` antes de `0-bootstrap` (ADR 0029 §6; paso del runbook 01). Después, etapa 0 a mano (`0-bootstrap`, runbook 01) y estado movido al bucket. Con organización (D1), la misma persona aplica las políticas de organización y el perímetro | Puntos 90 a 96, 125, 126, 137 y 155 |
-| G3 | P0 | Configurar GitHub: <br>• variables del repositorio; <br>• `GCP_AUDIT_SERVICE_ACCOUNT` = salida `read_service_account` de `0-bootstrap` (`tf-read`, punto 50); <br>• `GCP_TFVARS_JSON` de la rebanada, con valores reales en las variables que en los ejemplos llevan marcador: `scripts/root-tfvars.py` sale con 2 si queda alguno (lista en [`pipeline.md`](pipeline.md)); `operations_alert_email` de `1-base` es opcional (punto 138); <br>• los cuatro entornos con sus ramas de despliegue (D8) | — |
-| G4 | P0 | Primer `apply.yml` de la rebanada: `1-base`, hub, spoke de dev y `3-workloads/envs/dev` con Cloud Run y Cloud SQL. Detenerlo después de dev como dice la [guía](guia-colaborador-gcp.md) (§E.1; ver M22). Lo que falle se corrige en una rama `fix/<tema>` con PR. Con `enable_backup = true`, el plan de respaldo de Cloud SQL puede fallar por los roles de la bóveda (punto 150, M21) | Primer `apply.yml` en verde; puntos 55, 123, 124, 131 a 133, 136, 146, 147, 152 a 154, 156 y, con `enable_backup`, 159 |
-| G5 | P0 | Prueba de humo de dev y `drift.yml` en verde sobre la rebanada | Puntos 50, 117 y, para dev, 11 y 80 |
+| G1 | P0 | **Hecho:** proyecto sin organización, ligado a una cuenta de facturación en prueba gratuita ([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §1.1 y §1.3). La persona crea el proyecto y le vincula facturación. Si D1 dice "con organización": antes, dominio, Cloud Identity y organización | Requisito de todo lo demás |
+| G2 | P0 | **Hecho el 2026-12-02:** red `default` borrada el 2026-12-01; `0-bootstrap` aplicado a mano de 00:05 a 00:11 y estado en el bucket (segundo plan con el backend `gcs`: sin cambios). Sin organización no hay políticas de organización, etiqueta ni denegación (D1). Borrar la red `default` antes de `0-bootstrap` (ADR 0029 §6; paso del runbook 01). Después, etapa 0 a mano (`0-bootstrap`, runbook 01) y estado movido al bucket. Con organización (D1), la misma persona aplica las políticas de organización y el perímetro | Puntos 90 a 96, 125, 126, 137 y 155 |
+| G3 | P0 | **Hecho el 2026-12-02** (las ejecuciones de `apply.yml` y `drift.yml` del día leyeron las variables; la primera subida de `GCP_TFVARS_JSON` desde PowerShell 5.1 llevó BOM y se volvió a subir desde Git Bash, [transferencia](transferencia-de-conocimiento.md)). Configurar GitHub: <br>• variables del repositorio; <br>• `GCP_AUDIT_SERVICE_ACCOUNT` = salida `read_service_account` de `0-bootstrap` (`tf-read`, punto 50); <br>• `GCP_TFVARS_JSON` de la rebanada, con valores reales en las variables que en los ejemplos llevan marcador: `scripts/root-tfvars.py` sale con 2 si queda alguno (lista en [`pipeline.md`](pipeline.md)); `operations_alert_email` de `1-base` es opcional (punto 138); <br>• los cuatro entornos con sus ramas de despliegue (D8) | — |
+| G4 | P0 | **Hecho el 2026-12-02, reemplazado por la cadena completa** (`plan-cierre.md`, fase 4): cuatro intentos, con los arreglos de los PR #8, #10 y #11, hasta 46941537473 en verde con los tres entornos. Primer `apply.yml` de la rebanada: `1-base`, hub, spoke de dev y `3-workloads/envs/dev` con Cloud Run y Cloud SQL. Detenerlo después de dev como dice la [guía](guia-colaborador-gcp.md) (§E.1; ver M22). Lo que falle se corrige en una rama `fix/<tema>` con PR. Con `enable_backup = true`, el plan de respaldo de Cloud SQL puede fallar por los roles de la bóveda (punto 150, M21) | Primer `apply.yml` en verde; puntos 55, 123, 124, 131 a 133, 136, 146, 147, 152 a 154, 156 y, con `enable_backup`, 159 |
+| G5 | P0 | **Hecho el 2026-12-02:** prueba de humo de dev en verde en 46941537473, 46965091280 y 46971274044; `drift.yml` en verde en 46974125950. Prueba de humo de dev y `drift.yml` en verde sobre la rebanada | Puntos 50, 117 y, para dev, 11 y 80 |
 
 ### R5: despliegue mínimo, ensayo y grabación (28 a 29 nov)
 
 | # | Prioridad | Tarea | Cierra |
 |---|---|---|---|
-| G6 | P0 | Desplegar el resto en modo mínimo y medir el tiempo (objetivo: menos de 90 min). Es el escenario B de la [estimación de costos](estimacion-de-costos.md): qa y prod sin GKE, MIG, Filestore, Memorystore ni balanceador interno, y 20.38 a 21.87 USD/día | Criterio "despliegue limpio" |
-| G7 | P1 | `drift.yml` en verde después del despliegue mínimo | Criterio "segundo `plan` sin cambios" (pendientes 11 y 80) |
-| G8 | P0 | Ensayo de la grabación y grabación de las escenas 0 a 7 del plan de la presentación (§2), sobre una ejecución ya probada | Video en bruto (F5) |
-| G9 | P1 | PR de prueba que viole una política y quede bloqueado (escena 2) | Criterio "el pipeline bloquea un PR" (pendientes 12 y 51) |
-| G10 | P1 | `destroy.yml` de dev en verde, con la búsqueda de huérfanos (escena 7). Después, `GCP_DISABLED_ENVS=dev` para que el siguiente push a `main` no lo vuelva a crear | Criterio "`destroy` de dev sin huérfanos" (pendientes 11, 85, 86, 87, 89 y 143; el 140, cuando se destruya un entorno con GKE) |
+| G6 | P0 | **En parte (2026-12-02): desplegado, con el tiempo medido por partes.** Escenario B con el balanceador solo en dev y prod. Los trabajos que crearon cada raíz por primera vez suman 34.1 min sin esperas; una corrida sin fallos en menos de 90 min no se midió (HYPOTHESIS; [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §4.1, punto 10). Desplegar el resto en modo mínimo y medir el tiempo (objetivo: menos de 90 min). Es el escenario B de la [estimación de costos](estimacion-de-costos.md): qa y prod sin GKE, MIG, Filestore, Memorystore ni balanceador interno, y 20.38 a 21.87 USD/día | Criterio "despliegue limpio" |
+| G7 | P1 | **Hecho el 2026-12-02:** `drift.yml` 46974125950, las ocho raíces sin cambios. `drift.yml` en verde después del despliegue mínimo | Criterio "segundo `plan` sin cambios" (pendientes 11 y 80) |
+| G8 | P0 | **En parte:** grabadas el 2026-12-02 las escenas 0, 1, 2, 3, 4, 6 y 7 ([plan de la presentación](plan-presentacion-final.md) §2, "Grabaciones del 2026-12-02"); la 5 solo como la prueba de humo dentro de `apply.yml`. Falta la edición. Ensayo de la grabación y grabación de las escenas 0 a 7 del plan de la presentación (§2), sobre una ejecución ya probada | Video en bruto (F5) |
+| G9 | P1 | **Hecho el 2026-12-02:** PR #16 (`fix/prueba-politica`): Conftest con 3 fallas y `plan-gate` en rojo en `pr.yml` 46973830840; grabado y cerrado sin integrar ([despliegue](despliegue-prueba-gratuita.md) §4.1). PR de prueba que viole una política y quede bloqueado (escena 2) | Criterio "el pipeline bloquea un PR" (pendientes 12 y 51) |
+| G10 | P1 | **En parte el 2026-12-02:** `destroy.yml` 46981969680 destruyó dev (28 recursos) y `GCP_DISABLED_ENVS=dev` quedó puesta; la búsqueda de huérfanos salió en rojo por un respaldo retenido de Cloud SQL, borrado después a mano, cuya entrada sigue en Cloud Asset (pendientes 11 y 85). `destroy.yml` de dev en verde, con la búsqueda de huérfanos (escena 7). Después, `GCP_DISABLED_ENVS=dev` para que el siguiente push a `main` no lo vuelva a crear | Criterio "`destroy` de dev sin huérfanos" (pendientes 11, 85, 86, 87, 89 y 143; el 140, cuando se destruya un entorno con GKE) |
 
 ### Después del ensayo: criterios que piden el diseño completo
 
 | # | Prioridad | Tarea | Cierra |
 |---|---|---|---|
-| G11 | P1 | VM DNS de `onprem-sim` con `onprem_dns_vm = true` en `0-bootstrap` y en el hub (ya es código, `stages/2-networks/onprem_dns.tf`; 7.51 USD/mes\*, [estimación](estimacion-de-costos.md) §4.7), cómputo de prod y Connectivity Test desde prod. Al terminar, `onprem_dns_vm = false` | Criterio "una VM de prod alcanza on-premises" (pendientes 6, 7, 36, 37 y 128 a 130) |
-| G12 | P1 | Activar SCC y evaluar el CIS ([`cumplimiento-cis.md`](cumplimiento-cis.md) §6) | Criterio "sin hallazgos críticos ni altos" (pendientes 2, 23 y 56) |
+| G11 | P1 | **No se hizo** el 2026-12-02 (`onprem_dns_vm = false`, sin cómputo en prod; `plan-cierre.md`, D10). VM DNS de `onprem-sim` con `onprem_dns_vm = true` en `0-bootstrap` y en el hub (ya es código, `stages/2-networks/onprem_dns.tf`; 7.51 USD/mes\*, [estimación](estimacion-de-costos.md) §4.7), cómputo de prod y Connectivity Test desde prod. Al terminar, `onprem_dns_vm = false` | Criterio "una VM de prod alcanza on-premises" (pendientes 6, 7, 36, 37 y 128 a 130) |
+| G12 | P1 | **No se hizo:** la activación de SCC no consta en la evidencia del 2026-12-02. Activar SCC y evaluar el CIS ([`cumplimiento-cis.md`](cumplimiento-cis.md) §6) | Criterio "sin hallazgos críticos ni altos" (pendientes 2, 23 y 56) |
 | G13 | P1 | Escribir el procedimiento de acceso de emergencia de la persona dueña del proyecto antes del simulacro de DR | Pendientes, §5, "El acceso de emergencia es la persona dueña del proyecto"; requisito de G14 |
-| G14 | P1 | DR encendido y simulacro del runbook 04, midiendo RTO (4 h) y RPO (15 min). Antes, los roles de la bóveda de Backup and DR (M21) | Criterio "simulacro de DR dentro del RTO" (y puntos 150 y, con GKE, 158) |
-| G15 | P1 | Recursos no administrados de `drift.yml` contra el proyecto real | Criterio "cero recursos a mano" (pendientes 49, 118 y 142) |
-| G16 | P1 | Apagado fuera de horario: ver una noche y una mañana en dev o qa | Pendientes 70 a 73, 75 a 81 (el 74 es obsoleto), 127, 134 y 157 |
-| G17 | P1 | Marcar cada punto de `pendientes-apply.md` comprobado y cada marcador `VERIFICAR-EN-APPLY` resuelto | Puntos, al 24 nov 2026 (código de `a3d1f62`): 124 abiertos de 149 (15 obsoletos y 10 resueltos en el código), con los comandos del inicio de `pendientes-apply.md`: `grep -cE '^\*\*[0-9]+\. ' docs/pendientes-apply.md` y los mismos filtrados por `Obsoleto por el ADR 0029` y `Resuelto en el código`. Marcadores: 136 líneas en los `.tf` (`grep -rn "VERIFICAR-EN-APPLY" modules stages --include=*.tf \| wc -l`, desde `gcp-datacenter/`) y 118 filas en la §4 de `pendientes-apply.md` (`verificar_marcadores.py`: "malas: 0; marcadores sin fila: 0"); los de `envs/*` cuentan una vez por los tres entornos |
+| G14 | P1 | **Decidido: no se hace** (`plan-cierre.md`, D11); se entrega como diseñado y sin medir. DR encendido y simulacro del runbook 04, midiendo RTO (4 h) y RPO (15 min). Antes, los roles de la bóveda de Backup and DR (M21) | Criterio "simulacro de DR dentro del RTO" (y puntos 150 y, con GKE, 158) |
+| G15 | P1 | **Hecho el 2026-12-02:** con las formas reales de Cloud Asset (PR #15), `drift.yml` 46974125950 dio 0 no administrados (punto 49). Recursos no administrados de `drift.yml` contra el proyecto real | Criterio "cero recursos a mano" (pendientes 49, 118 y 142) |
+| G16 | P1 | **No se hizo:** el apagado no se aplicó en el escenario B. Apagado fuera de horario: ver una noche y una mañana en dev o qa | Pendientes 70 a 73, 75 a 81 (el 74 es obsoleto), 127, 134 y 157 |
+| G17 | P1 | **En curso** (rama `verif/2026-12-02`): al 2026-12-02, de 149 puntos de las secciones 1 a 3, 25 con "Verificado el", 20 solo "Verificado en parte" y 9 con "Falló el"; los marcadores de la §4 se revisaron contra el código de `679ead0`. Marcar cada punto de `pendientes-apply.md` comprobado y cada marcador `VERIFICAR-EN-APPLY` resuelto | Puntos, al 24 nov 2026 (código de `a3d1f62`): 124 abiertos de 149 (15 obsoletos y 10 resueltos en el código), con los comandos del inicio de `pendientes-apply.md`: `grep -cE '^\*\*[0-9]+\. ' docs/pendientes-apply.md` y los mismos filtrados por `Obsoleto por el ADR 0029` y `Resuelto en el código`. Marcadores: 136 líneas en los `.tf` (`grep -rn "VERIFICAR-EN-APPLY" modules stages --include=*.tf \| wc -l`, desde `gcp-datacenter/`) y 118 filas en la §4 de `pendientes-apply.md` (`verificar_marcadores.py`: "malas: 0; marcadores sin fila: 0"); los de `envs/*` cuentan una vez por los tres entornos |
 | G18 | P2 | Regenerar al menos un plan de ejemplo de Conftest por regla desde un plan real | Pendientes, §5, "Planes de ejemplo de Conftest"; puntos 146 y 147 |
 | G19 | P2 | Terratest y prueba de extremo a extremo contra GCP, de preferencia en un proyecto de pruebas aparte | Pendientes, §5, "Terratest y prueba de extremo a extremo sin ejecutar" (puntos 119, 120, 145, 148 y 149); `terratest.yml` en verde |
-| G20 | P0 | Apagar todo al terminar: `destroy.yml` de dev y qa; después, la persona dueña borra el proyecto o desmonta a mano el hub, `1-base` y la etapa 0, y desvincula la facturación | Costo en cero |
+| G20 | P0 | **Pendiente:** borrar el proyecto el viernes 4 dic (decisión del dueño del 2 dic; dev ya destruido) y volver el repositorio a privado (`plan-cierre.md`, fase 8). Apagar todo al terminar: `destroy.yml` de dev y qa; después, la persona dueña borra el proyecto o desmonta a mano el hub, `1-base` y la etapa 0, y desvincula la facturación | Costo en cero |
 
 De los nueve criterios de aceptación del README, solo "cada módulo tiene README, ejemplo y prueba"
 está demostrado completo sin GCP. Los otros ocho se cierran con G6, G7, G9, G10, G11, G12, G14 y
-G15.
+G15. Al 2026-12-02, G7 y G15 están hechos y G6 en parte (tiempo medido por partes); el estado de
+cada criterio después del despliegue está en
+[`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §4.1.
 
 ## 4. Mejoras de diseño no construidas
 
@@ -153,8 +165,10 @@ Cada una está documentada como hueco conocido, con lo que haría falta. Ninguna
 ## 5. Cerrado en el código por los arreglos de R2 y de la re-revisión (24 nov 2026)
 
 Lo construyeron R2, la re-revisión de seguridad (`r2/seg2`, hallazgos N1 a N5) y `r3/cierre`, y
-solo falta comprobarlo en GCP (los puntos de `pendientes-apply.md` que se citan). Nada de esto se
-ha aplicado.
+solo falta comprobarlo en GCP (los puntos de `pendientes-apply.md` que se citan). Lo que usa el
+escenario B se aplicó el 2026-12-02; lo comprobado ese día está en el registro de cada punto
+citado, y lo que depende de GKE, del apagado, de Backup and DR o de la denegación (sin
+organización) no se aplicó.
 
 | Tema | Qué quedó en el código | Dónde | Se comprueba en |
 |---|---|---|---|
@@ -170,7 +184,7 @@ ha aplicado.
 | Políticas de organización y VPC-SC | Pasan a `0-bootstrap` y las aplica la persona; ninguna cuenta del pipeline tiene roles de organización (D1) | `stages/0-bootstrap/org.tf` | Puntos 125 y 126 |
 | Denegación ampliada | La regla sin etiqueta también niega tokens y firmas a las cuentas del pipeline | `stages/0-bootstrap/deny_policy.tf:96` | Punto 127 |
 | Comentario de `resource_locations` | El comentario dice que la política de organización la aplica `0-bootstrap` (T2, r3/cierre) | `policies/resource_locations.rego:4` | — |
-| Binary Authorization con atestadores | Opción `binary_authorization_env_attestors` (M3) | `stages/1-base/artifacts.tf:163` | Punto 139 |
+| Binary Authorization con atestadores | Opción `binary_authorization_env_attestors` (M3) | `stages/1-base/artifacts.tf:178` | Punto 139 |
 | Llaves de KMS sin uso | `1-base` crea solo las llaves que alguien usa; las de DR y `storage` de la multirregión, solo en `dr_environments` (por defecto prod) | `stages/1-base/kms.tf:24-37` | Costo en la [estimación](estimacion-de-costos.md) |
 | Canal de operaciones | `operations_alert_email` en `1-base`; `3-workloads` usa solo ese canal para las alertas del entorno | `stages/1-base/variables.tf:261` | Punto 138 |
 | VM DNS de onprem-sim | Opcional con `onprem_dns_vm = true` (G11) | `stages/2-networks/onprem_dns.tf` | Puntos 128 a 130 |

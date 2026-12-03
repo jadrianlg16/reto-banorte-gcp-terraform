@@ -1,10 +1,15 @@
 # Pendientes del primer apply
 
-Todo lo que este repositorio no puede comprobar sin GCP. Nada se ha aplicado: cada entrada es
-una expectativa de diseño hasta que el primer apply la confirme o la tumbe. Cuando una entrada
+Todo lo que este repositorio no puede comprobar sin GCP. Desde el 2026-12-02 la landing zone está
+aplicada en el proyecto real, sin organización y en prueba gratuita: `0-bootstrap` a mano (00:05
+a 00:11) y las etapas 1 a 3 con `apply.yml` (primera cadena completa en verde: ejecución
+46941537473; Cloud Run y balanceadores en dev y prod: 46965091280 y 46971274044; `drift.yml` sin
+cambios: 46974125950). El resumen, con los intentos y los arreglos, está en
+[`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md). Una entrada sigue siendo una
+expectativa de diseño hasta que tenga su registro. Cuando una entrada
 se verifique, se marca con la fecha, el comando y el resultado ("Verificado el AAAA-MM-DD con
 `<comando>`: <resultado>" o "Falló el ..."); cuando falle, se corrige el código y se actualiza el
-ADR que corresponda.
+ADR que corresponda. "Verificado en parte" dice qué quedó comprobado y qué no.
 
 Diseño que describe esta lista: un solo proyecto de GCP (ADR 0029), con las etapas
 `0-bootstrap` (manual), `1-base`, `2-networks` (hub y spokes `envs/<env>`) y
@@ -75,6 +80,11 @@ Dónde: `stages/0-bootstrap/service_accounts.tf:339` (`local.stage_roots` y las 
 estado); ADR 0010; ADR 0029 §3; contrato §6.2.
 Si falla: pasar a managed folders de Cloud Storage con IAM propio por prefijo; plan B, un bucket
 por etapa (ADR 0010).
+Verificado en parte el 2026-12-02 con `apply.yml` (46933340320 y 46941537473): las ocho cuentas
+de raíz inicializaron el backend, leyeron los estados que necesitan (`remote_state.tf`) y
+escribieron su prefijo; los ocho trabajos `apply` terminaron en verde. `tf-read` leyó todo el
+bucket en los `plan` y en `drift.yml` (46974125950). Que una cuenta no pueda escribir el prefijo
+de otra no se probó (HYPOTHESIS).
 
 **2. Activación de Security Command Center.**
 Qué: el proveedor 6.x no tiene recurso para activar SCC; se activa a mano en el proyecto. Que
@@ -122,6 +132,13 @@ Dónde: `modules/network-spoke/main.tf:186`; anuncios en `stages/2-networks/vpn.
 VPN: punto 37); ADR 0003.
 Si falla: revisar `bgp_advertised_ranges` (salida del hub) y la exportación del peering
 `hub_to_spoke` (propuesta).
+Verificado en parte el 2026-12-02 con la prueba de humo de `apply.yml` (46933340320 y
+46941537473): la Connectivity Test de dev a `onprem-sim` llega a un túnel de la VPN del hub
+(`ARRIVE_AT_VPN_TUNNEL`, y después `UNKNOWN_IP` porque no hay VM en el destino; punto 50). Las
+únicas rutas estáticas que crearon el hub y los spokes son la del VIP restringido y la de salida
+a Internet (`google_compute_route` en los registros de los apply), así que la ruta hacia
+on-premises que vio la traza llegó por BGP y por el peering: inferencia, no se leyeron las rutas.
+Que on-premises reciba y alcance los /16 de los spokes no se probó.
 
 **7. Reenvío de DNS.**
 Qué: que on-premises reciba el anuncio de `35.199.192.0/19` y responda a las consultas que el
@@ -158,11 +175,23 @@ Verificado el 2026-12-01 con `gcloud compute networks list`, `firewall-rules lis
 
 Verificado el 2026-12-01 con `gcloud compute project-info describe --flatten=quotas`: `ROUTERS` 10, `VPN_TUNNELS` 10, `VPN_GATEWAYS` 5, `EXTERNAL_VPN_GATEWAYS` 5, `NETWORK_FIREWALL_POLICIES` 10, `SUBNETWORKS` 100, `TARGET_HTTP_PROXIES` 10, `SECURITY_POLICY_RULES` 100 y **`SECURITY_POLICY_CEVAL_RULES` 20**. Cada política de Cloud Armor lleva 10 reglas con expresión (9 OWASP de `modules/cloud-armor/variables.tf:57-65` más `cve-canary`, `main.tf:44-52`), así que en prueba gratuita caben dos entornos con balanceador, no tres (`docs/plan-cierre.md`, sección 1.1). Sin leer todavía: instancias de Cloud SQL y peerings por red.
 
+Verificado el 2026-12-02 con `apply.yml` (46929070967 a 46971274044): el escenario B cupo en las cuotas por defecto. Se crearon sin error de cuota ni de la prueba gratuita las tres instancias de Cloud SQL (prod `REGIONAL`, dev y qa `ZONAL`, según el plan; 46933340320 y 46941537473), los tres peerings del hub (dos lados por spoke), dos gateways de HA VPN con cuatro túneles, y las dos políticas de Cloud Armor con 10 reglas con expresión cada una, 20 de 20 (dev en 46958993442, prod en 46965091280). El cambio de dominio (46971274044) tuvo dos certificados por balanceador mientras se reemplazaban. La única cuota que se alcanzó no estaba en la lista: `Error 429 ... Service accounts created per minute per project` al crear 12 cuentas de ejecución en el mismo apply de `1-base` (46929070967, punto 28); bastó volver a correr el flujo. El uso de cada cuota después del despliegue no se leyó.
+
 **10. Tiempo del despliegue 0 → 3.**
 Qué: duración total frente al objetivo de 90 minutos.
 Dónde: `apply.yml` (`1-base`, el hub y, por entorno, el spoke y `3-workloads`) más la etapa 0
 manual; la prueba de extremo a extremo lo mide (`tests/README.md`, `TEST_E2E_ENFORCE_DURATION`).
 Si falla: medir por raíz y documentar cuál domina (propuesta).
+Medido el 2026-12-02, sin una corrida única de 0 a 3 (`createdAt` y `updatedAt` de `gh run
+view`): `0-bootstrap` unos 6 min (a mano); `apply.yml` 46824239644 25 s (falla), 46929070967 3.6
+min (falla), 46933340320 17.7 min (falla en la prueba de humo) y 46941537473 22.8 min, la
+primera cadena completa en verde, con `1-base`, el hub y dev ya aplicados. Cloud Run y
+balanceadores: 46958993442 4.0 min (falla), 46965091280 14.2 min y 46971274044 8.8 min. Los
+trabajos que crearon cada raíz por primera vez (plan y apply de 46933340320 y 46941537473, con
+la prueba de humo en verde) suman 34.1 min, sin la corrida parcial de `1-base` ni las esperas
+entre trabajos. Dominan los apply de `3-workloads`: 322 a 325 s cada uno, casi todo Cloud SQL
+(`Creation complete after 4m57s` y `4m58s`). Que una corrida desde cero quepa en 90 min es
+HYPOTHESIS.
 
 **11. Segundo `plan` sin cambios y `destroy` de dev sin huérfanos.**
 Qué: `terraform plan -detailed-exitcode` sale con 0 en todas las raíces después del primer
@@ -183,6 +212,17 @@ para el destroy, antes de lanzarlo, `deletion_protection = false` en `3-workload
 (en `GCP_TFVARS_JSON`) y un `apply.yml` para que llegue al estado (si no,
 `destroy-plan-check.py` detiene la raíz antes de borrar); para lo que bloquea GCP, puntos 86, 87
 y 89.
+Verificado en parte el 2026-12-02: el segundo plan sin cambios, con `drift.yml` (46974125950,
+`tf-read`), que dio `No changes. Your infrastructure matches the configuration.` en las ocho
+raíces de las etapas 1 a 3 y no abrió incidencias de deriva; y en `0-bootstrap`, con `terraform
+plan -detailed-exitcode` = 0 después de migrar el estado. Hicieron falta dos arreglos de cambios
+perpetuos (punto 48).
+Falló el 2026-12-02 con `destroy.yml` (46981969680, `incluir_red = false`) en lo de "sin
+huérfanos": `3-workloads/envs/dev` se destruyó entero (`Apply complete! Resources: 0 added, 0
+changed, 28 destroyed.`), pero la búsqueda de huérfanos encontró un respaldo de Cloud SQL que la
+instancia conservó al borrarse (`retain_backups_on_delete = true`, punto 85). Borrado a mano el
+respaldo, el segundo intento siguió en rojo por la entrada que Cloud Asset no quita. El spoke
+(`incluir_red`) no se destruyó: punto 87.
 
 **12. Protección de rama, comprobaciones obligatorias y revisores de `common` y `prod`.**
 Qué: que el plan de GitHub del equipo permita proteger `main` con las comprobaciones
@@ -215,6 +255,10 @@ el bucket. El agente se consulta con el ID del proyecto, que ya existe
 Dónde: `stages/0-bootstrap/main.tf:266`; runbook [01](runbooks/01-arranque-etapa-0.md).
 Si falla: el permiso puede tardar en propagarse: repetir el apply (lo dice el código). La
 migración se repite mientras exista el `terraform.tfstate` local.
+Verificado el 2026-12-02 con `gcloud storage ls gs://<bucket>/0-bootstrap/` y `terraform plan
+-detailed-exitcode` contra el backend `gcs` (~00:13 hora local): el estado migrado está en
+`0-bootstrap/default.tfstate` (264792 bytes) y el plan salió con 0. El bucket, con su llave, lo
+creó el apply de 00:05 a 00:11.
 
 **14. Banderas y roles condicionados de Cloud SQL (ADR 0015).**
 Qué: que la API acepte `cloudsql.iam_authentication`, `pgaudit.log` con varias clases y los
@@ -226,6 +270,10 @@ Dónde: `modules/cloud-sql/main.tf:10` y `:387` (la condición por instancia del
 se usa desde las raíces); `stages/1-base/runtime_accounts.tf:104`;
 `stages/3-workloads/envs/*/data.tf:34`.
 Si falla: separar las clases de `pgaudit.log` o quitar la condición de los roles (propuesta).
+Verificado en parte el 2026-12-02 con `apply.yml`: las tres instancias se crearon con las
+banderas del módulo, `cloudsql.iam_authentication` y `pgaudit.log` incluidas (dev en
+46933340320, qa y prod en 46941537473), y `tf-wl-dev` y `tf-wl-prod` crearon el usuario IAM de la
+cuenta `run` (46958993442 y 46965091280). Entrar con un token de IAM no se probó.
 
 **15. CMEK y bloqueo del bucket de logs (ADR 0018).**
 Qué: permiso del agente de Cloud Storage del proyecto sobre la llave `logs` (llavero común de
@@ -242,6 +290,12 @@ organización y `directory_customer_id`, además, que `invoker_iam_disabled` no 
 Dónde: `modules/cloud-run/main.tf:34`.
 Si falla: dejar `public_via_load_balancer = false` y servir por IAP o con tokens de identidad
 (alternativas del ADR 0020).
+Verificado el 2026-12-02 con `curl` después de `apply.yml` 46965091280 (~14:52 hora local): las
+URL `run.app` de dev y prod responden 404, y por el balanceador `curl https://<nombre>/` da 200
+con la página del servicio (después de 46971274044, ~15:27). El servicio tiene
+`ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"` (`modules/cloud-run/main.tf:30`) e
+`invoker_iam_disabled = true`: el balanceador llega sin IAM de invocador y la URL directa no. Sin
+organización no hay `iam.allowedPolicyMemberDomains` con que chocar.
 
 **17. dev y qa siguen usando sus llaves con el perímetro forzado (ADR 0019).** Obsoleto por el ADR 0029 (un solo proyecto).
 Era la comprobación inversa del punto 4: con el proyecto único no hay llaves en otro proyecto ni
@@ -285,6 +339,8 @@ código). Si una API rechaza las credenciales de usuario por el proyecto de cuot
 `gcloud auth application-default set-quota-project <proyecto>` (propuesta; runbook 01).
 
 Verificado el 2026-12-01 con `gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com storage.googleapis.com`: en un proyecto nuevo `serviceusage` y `storage` ya venían habilitadas y `cloudresourcemanager` no; quedaron las tres. Con `core/project` ya en el proyecto, `gcloud auth application-default login` lo dejó solo como proyecto de cuota de las credenciales de aplicación ("Quota project ... was added to ADC"). Falta el primer plan de la etapa 0 para cerrar el punto.
+
+Verificado el 2026-12-01 con `terraform plan` de ensayo de `0-bootstrap` (23:13 hora local, código de `main` en `7c020ae`), con las credenciales de aplicación del dueño: 193 por crear, 0 cambios y 0 destrucciones. El apply del 2026-12-02 (00:05 a 00:11) habilitó las demás APIs.
 
 **23. SCC activo antes de la notificación de `1-base` (HYPOTHESIS).**
 Qué: `google_scc_v2_project_notification_config` probablemente falla si SCC no está activado en
@@ -357,6 +413,10 @@ En la misma ejecución dos `google_service_account.runtime` fallaron con `Error 
 been reached ...: Service accounts created per minute per project` (`retryDelay` 60 s); las
 demás cuentas se crearon tras reintentos de unos 2 minutos. Las que faltan se crean al volver a
 correr el flujo, porque el estado guarda lo ya creado; no se cambió el código.
+Verificado el 2026-12-02 con `apply.yml` (46933340320, trabajo `1-base / apply`), con el arreglo
+del PR #10: `tf-base` creó la configuración de acceso a datos de `cloudsql.googleapis.com`
+(`audit_config/cloudsql.googleapis.com: Creation complete`) y las dos cuentas del 429 (`Apply
+complete! Resources: 85 added`). Que `tf-base` no pueda asignar otros roles sigue sin probarse.
 
 **29. Permisos heredados de la cuenta de la etapa de proyectos (HYPOTHESIS).** Obsoleto por el ADR 0029 (un solo proyecto).
 No hay jerarquía ni proyecto de red aparte de donde heredar: las cuentas de spoke tienen
@@ -396,6 +456,11 @@ de proyecto y basten a quien los usa (`tf-base`, `tf-net-<env>` y la cuenta `sch
 Dónde: `stages/0-bootstrap/custom_roles.tf:6`; el del apagado, puntos 73 y 134.
 Si falla: sin indicación en el código; quitar el permiso rechazado y revisar si la raíz lo
 necesita (propuesta).
+Verificado en parte el 2026-12-02: el apply de `0-bootstrap` creó los cuatro roles (el plan
+siguiente salió con 0), y con ellos aplicaron `tf-base` (cuentas de ejecución y contenedores de
+secretos de `1-base`, 46929070967 y 46933340320) y las tres `tf-net-<env>` (IAM de los valores
+de etiqueta de cada spoke, 46933340320 y 46941537473). `<prefix>OffHoursScheduler` no se usó: el
+apagado fuera de horario está apagado (puntos 73 y 134).
 
 **34. Tema de hallazgos de SCC con `enforce_in_transit` (ADR 0018).**
 Qué: con `enable_scc_notification = true`, que SCC siga publicando en
@@ -452,6 +517,10 @@ repositorio y que una llave de la multirregión `us` se acepte para un repositor
 multirregión.
 Dónde: `stages/1-base/artifacts.tf:89`.
 Si falla: repetir el apply si es propagación de IAM (propuesta).
+Verificado el 2026-12-02 con `apply.yml` (46929070967, trabajo `1-base / apply`): se crearon los
+repositorios `bnt-dev-app`, `bnt-qa-app` y `bnt-prod-app` en `locations/us`, con
+`kms_key_name` en la llave `artifacts` de la multirregión `us` de cada entorno
+(`stages/1-base/artifacts.tf:100`), al primer intento.
 
 **42. Binary Authorization con la imagen de la aplicación (ADR 0024).**
 Qué: que un despliegue de Cloud Run y un pod de GKE con una imagen de un repositorio del
@@ -464,7 +533,7 @@ dev también pasa en los clústeres de prod (desviación del ADR 0029 §4, docum
 (`binary_authorization_env_attestors`) que lo separa en GKE: punto 139. Las pruebas usan la
 imagen pública `us-docker.pkg.dev/cloudrun/container/hello`, que solo pasa si
 `binary_authorization_allowlist_patterns` la incluye (punto 120).
-Dónde: `stages/1-base/artifacts.tf:163`.
+Dónde: `stages/1-base/artifacts.tf:178`.
 Si falla: revisar `binary_authorization_allowlist_patterns`. Para separar prod: atestadores por
 entorno (punto 139); los atestadores no los crea el repositorio.
 Falló el 2026-12-02 en `apply.yml` (46958993442), antes de llegar a Binary Authorization:
@@ -478,6 +547,13 @@ repositorio de la imagen a quien despliega, no solo al agente de servicio. El ap
 estado lo que sí creó (piezas del balanceador, usuario IAM de Cloud SQL, verificación de tiempo
 de actividad y su alerta). Corregido en `stages/1-base/artifacts.tf`
 (`workloads_reader`: `tf-wl-<env>` lee solo los repositorios de su entorno).
+Verificado en parte el 2026-12-02 con `apply.yml` (46965091280), con el arreglo del PR #13: `dev /
+3-workloads` y `prod / 3-workloads` crearon el servicio de Cloud Run con `hello:1.0.0` del
+repositorio de su entorno, con `binary_authorization { use_default = true }`
+(`modules/cloud-run/main.tf:41-44`) y la política del proyecto en `ENFORCED_BLOCK_AND_AUDIT_LOG`
+(`stages/1-base/artifacts.tf:199`): la imagen se admitió. Los dos servicios quedaron con
+`Ready=True` (`gcloud run services list`, ~14:52 hora local). Que una imagen de otro registro se
+rechace y el caso de GKE siguen sin probarse.
 
 **43. `networkViewer` en la red compartida basta a la cuenta de cargas (ADR 0023).** Obsoleto por el ADR 0029 (un solo proyecto).
 No hay proyecto de red aparte: `tf-wl-<env>` tiene `compute.networkUser` en el proyecto
@@ -544,6 +620,10 @@ no lo declara (el escalado va en `template.scaling`), pero la API lo devuelve. C
 `modules/cloud-run/main.tf` con `ignore_changes = [scaling]`. Verificado el 2026-12-02 con
 `terraform plan -lock=false` de `stages/3-workloads/envs/dev` contra el estado real (cuenta del
 dueño): `No changes. Your infrastructure matches the configuration.`
+Verificado el 2026-12-02 con `drift.yml` (46974125950, con `tf-read`), después de los dos
+arreglos: las ocho raíces de las etapas 1 a 3 dieron `No changes. Your infrastructure matches the
+configuration.` (punto 11). En `apply.yml` 46971274044 las raíces sin cambios saltaron su apply y
+las que cambiaron (cargas de dev y prod) dieron "Huella igual a la revisada".
 
 **49. Recursos no administrados: formatos de Cloud Asset y lista de permitidos.**
 Qué: el formato de `name` que devuelve Cloud Asset para cada tipo y que
@@ -570,6 +650,11 @@ Corregido en `scripts/unmanaged-resources.py` (zona por `managed_zone_id`, polí
 respaldos bajo demanda). Verificado el 2026-12-02 con el mismo listado y los mismos estados:
 `NO ADMINISTRADOS: 0` (266 administrados, 91 hijos, 81 permitidos). Falta la corrida de
 `drift.yml` con `tf-read` (punto 118).
+Verificado el 2026-12-02 con `drift.yml` (46974125950, trabajo `recursos no administrados
+(proyecto)`, con `tf-read` y los nueve estados del bucket), con el código del PR #15: recursos en
+Cloud Asset 438; administrados por Terraform 266; hijos 91; permitidos por regla 80; `NO
+ADMINISTRADOS: 0`. Qué recurso permitido de la corrida a mano (439 y 81) ya no salió no se
+revisó.
 
 **50. Cuenta de lectura `tf-read` y prueba de humo de dev.**
 Qué: `GCP_AUDIT_SERVICE_ACCOUNT` ya no es una cuenta creada a mano: es `<prefix>-tf-read`, la
@@ -633,6 +718,14 @@ en 45 s.
 En la ejecución, `tf-read` leyó el estado de las tres raíces y `cloudsql.instances.get` respondió
 OK (registros de auditoría, 17:44 UTC). Que `tf-read` pueda crear las Connectivity Tests se
 comprueba en la siguiente ejecución.
+Verificado el 2026-12-02 con `apply.yml` (46941537473, trabajo `dev / prueba de humo`, con
+`tf-read`): `TestDevSmoke` en verde ("Pruebas: 1 pasaron, 0 fallaron, 0 omitidas"); `tf-read`
+creó las Connectivity Tests, dev → Cloud SQL dio `REACHABLE` y dev → on-premises pasó con el
+túnel en la traza. En verde también en 46965091280 y 46971274044, con el balanceador encendido:
+con `lb_ip_address` distinto de null la prueba agrega Internet → balanceador
+(`tests/e2e/connectivity_test.go:257`). `roles/viewer` alcanzó para refrescar las ocho raíces:
+sus `plan` pasaron en cada ejecución y en `drift.yml` (46974125950). Ningún paso
+`VIEWER_PERMISSION_MISSING` hizo fallar la prueba.
 
 **51. Primera corrida de `pr.yml` (ADR 0021 y 0025).**
 Qué: que la pata `estático (terraform 1.9.8)` pase con `--skip test` y que `plan-gate` dé verde
@@ -641,6 +734,12 @@ corrida de los flujos en GitHub (no comprobado); la corrida local del 21 nov 202
 ADR 0021 es del diseño anterior.
 Dónde: `.github/workflows/pr.yml`; [`pipeline.md`](pipeline.md) §1.1.
 Si falla: corregir el flujo antes de marcar las comprobaciones como obligatorias (punto 12).
+Verificado el 2026-12-02 con `pr.yml` en los PR #8 y #10 a #15 (`gh run view`): la pata
+`estático (terraform 1.9.8)` pasó en todos; con `GCP_ENABLED`, `plan-gate` salió en rojo cuando
+falló `plan stages/3-workloads/envs/dev` (46965605317, Conftest `resource_locations`, punto 147)
+y en verde con todos los planes bien (46967947160, el commit siguiente del mismo PR). La
+protección de `main` no existe (decisión D13 de `plan-cierre.md`), así que el rojo no impide el
+merge.
 
 **52. Vuelta de DR con `dr_teardown` (runbook 04).**
 Qué: que el apply con `dr_active = true` y `dr_teardown = true` cambie en el lugar
@@ -740,6 +839,11 @@ queda parcial ([`cumplimiento-cis.md`](cumplimiento-cis.md)).
 Dónde: `stages/1-base/main.tf:167`; `stages/0-bootstrap/service_accounts.tf:206`.
 Si falla: sin indicación en el código. Si la API rechaza un grupo, usar un buzón de rol por
 categoría (propuesta); si rechaza el idioma, `essential_contacts_language = "en"`.
+Verificado en parte el 2026-12-02 con `apply.yml` (46929070967, trabajo `1-base / apply`): la API
+aceptó el contacto de `essential_contacts` en el proyecto, con su idioma
+(`google_essential_contacts_contact.this[...]: Creation complete`). Era un correo personal, no
+de grupo (§2.2 de `despliegue-prueba-gratuita.md`), y el detector
+`ESSENTIAL_CONTACTS_NOT_CONFIGURED` no se revisó (sin SCC).
 
 **58. Métricas de log y alertas de auditoría (CIS 2.5 a 2.12).**
 Qué: en el proyecto único (el módulo se llama una sola vez, desde `1-base`):
@@ -762,6 +866,11 @@ Si falla: filtro no reconocido: escribirlo con los saltos de línea de la págin
 módulo lo arma con `join(" ", …)`); tipo de recurso distinto: corregir `resource_type` en
 `local.metrics`; alerta rechazada: repetir el apply (lo dice el código); correo rechazado:
 permitir remitentes externos en el grupo (propuesta).
+Verificado en parte el 2026-12-02 con `apply.yml` (46929070967 y 46933340320, `1-base`): la API
+aceptó las nueve métricas de log de `audit-alerts` y sus nueve alertas, cada una justo después
+de su métrica, sin errores (los únicos de esas ejecuciones son los del punto 28). Los detectores
+de SHA, el tipo de recurso de cada serie, un evento de prueba y la llegada del correo no se
+revisaron.
 
 **59. OS Login en los metadatos del proyecto (CIS 4.4).**
 Qué: que `OS_LOGIN_DISABLED` no marque el proyecto (el metadato `enable-oslogin = TRUE` lo pone
@@ -789,6 +898,9 @@ Dónde: `stages/0-bootstrap/main.tf:45`; `.github/workflows/drift.yml:270`, trab
 Si falla: si el error nombra otro proyecto, pasar `--billing-project=<proyecto>` en `drift.yml`
 (propuesta); si las métricas salen como no administradas, ajustar la forma construida en
 `build_managed` del script.
+Verificado el 2026-12-02 con `drift.yml` (46974125950, con `tf-read`): el listado de Cloud Asset
+terminó sin "API not enabled" ni error de cuota, y ninguna métrica de log salió como no
+administrada (`NO ADMINISTRADOS: 0`, punto 49).
 
 **61. Registro de Cloud DNS en `onprem-sim` (CIS 2.13).**
 Qué: que `google_dns_policy.onprem_sim` se adjunte a la VPC `onprem-sim` sin chocar con la
@@ -951,6 +1063,24 @@ Si falla: un recurso que GCP deja a propósito y sale como huérfano: agregar la
 `scripts/destroy-orphans.py` con su motivo y su fuente, y su caso en `scripts/selftest.sh`. Si el
 índice tarda más, subir `ORPHAN_ATTEMPTS` u `ORPHAN_WAIT_SECONDS` en `destroy.yml` o volver a
 lanzar el flujo (las raíces vacías se saltan y solo corre la búsqueda).
+Verificado en parte el 2026-12-02 con `destroy.yml` (46981969680): el flujo destruyó
+`3-workloads/envs/dev` (28 recursos) y los trabajos `plan -destroy` y `destroy` de la raíz
+pasaron; Cloud Asset trajo lo que `destroy-orphans.py` necesita para reconocer 46 recursos
+esperados. Los dos primeros listados (a los 0 y 5 min) dijeron "quedan recursos" sin decir cuáles
+(el flujo manda esa salida a `/dev/null`, `destroy.yml:228`); en el tercero, a los 11 min, solo
+quedaba una entrada. No se probó `entorno=prod` por API.
+Falló el 2026-12-02 la salida con 0 del trabajo de huérfanos: `HUERFANO
+sqladmin.googleapis.com/BackupRun .../instances/bnt-dev-data-sql-usc1/backupRuns/<id> [RUNNING]`.
+No es un recurso que GCP deje por su cuenta: `modules/cloud-sql/main.tf:83` fija
+`retain_backups_on_delete = true` en todos los entornos, y `gcloud sql backups list` mostró el
+respaldo automático de dev con `INSTANCE_DELETION_TIME`. Se borró a mano con el sí del dueño
+(`gcloud sql backups delete`); la entrada `sqladmin.googleapis.com/Backup` de Cloud Asset se fue
+en menos de un minuto, la de `BackupRun` no (sin `updateTime`), y `gh run rerun --failed`
+(intento 2, de 01:37 a 01:48 UTC del 3 dic) siguió en rojo solo por ella.
+Propuestas no construidas: `retain_backups_on_delete = var.environment == "prod"` en el módulo
+(dev y qa no conservarían respaldos al destruirse; necesita un `apply.yml` antes del destroy), y
+en `destroy-orphans.py` contrastar un `BackupRun` con `gcloud sql backups list` antes de llamarlo
+huérfano, con su caso en `selftest.sh`.
 
 **86. Bóveda de Backup and DR en el destroy.**
 Qué: con `enable_backup = true` (ejemplos de dev y qa), la bóveda tiene retención forzada de 30
@@ -999,6 +1129,9 @@ Dónde: `stages/3-workloads/envs/*/data.tf:107`; `modules/storage/variables.tf:2
 `destroy-plan-check.py` lo avisa.
 Si falla: propuesta no construida: `force_destroy = var.environment != "prod"` en la raíz (el
 módulo ya lo prohíbe en prod), aplicado antes del destroy.
+Verificado el 2026-12-02 con `destroy.yml` (46981969680): el bucket de la aplicación de dev, sin
+objetos, se borró sin `force_destroy` (`module.storage.google_storage_bucket.this: Destruction
+complete`). Con objetos sigue sin probarse.
 
 ## 3.10 Agregados por el rediseño a un solo proyecto (24 nov 2026)
 
@@ -1097,6 +1230,12 @@ servicio, de etiquetas ni de IAM de proyecto (puntos 131 y 136).
 Dónde: `stages/0-bootstrap/service_accounts.tf:11` (listas en las líneas 141 a 224).
 Si falla: agregar el permiso que falte con el rol predefinido más chico, en `0-bootstrap` y
 nunca en la raíz (lo dice el código), y volver a aplicar la etapa 0 a mano.
+Verificado en parte el 2026-12-02 con `apply.yml` (46933340320, 46941537473 y 46965091280): las
+ocho cuentas de raíz aplicaron el escenario B con los roles de `0-bootstrap`, sin cambiar la
+etapa 0. El único permiso que faltó, leer la imagen para Cloud Run (punto 42), se dio en `1-base`
+sobre los repositorios de cada entorno (PR #13), no como rol de proyecto. GKE, MIG, Filestore,
+Memorystore, Backup and DR y el balanceador interno no se desplegaron: sus roles siguen sin
+probar.
 
 **98. `storage.buckets.create` con la condición de prefijo.**
 Qué: que `storage.admin` condicionado a `projects/_/buckets/<prefix>-<dominio>-` deje crear el
@@ -1106,6 +1245,10 @@ proyecto. Afecta al bucket de logs de `1-base` (`common`) y al de la aplicación
 Dónde: `stages/0-bootstrap/service_accounts.tf:72`.
 Si falla: agregar a la condición la cláusula
 `resource.type == "cloudresourcemanager.googleapis.com/Project"` (lo dice el código).
+Verificado el 2026-12-02 con `apply.yml`: con `storage.admin` condicionado por prefijo, `tf-base`
+creó el bucket de logs `bnt-common-ops-audit-logs-<sufijo>` (46929070967) y cada `tf-wl-<env>`
+el bucket de su aplicación `bnt-<env>-data-app-usc1-<sufijo>` (dev en 46933340320, qa y prod en
+46941537473).
 
 **99. Condición de llaves y secretos por entorno.** Resuelto en el código el 2026-11-24 (r2/identidad): `tf-wl-<env>` ya no asigna IAM de secretos ni de llaves.
 Era: que `tf-wl-dev` pudiera dar `secretAccessor` sobre un secreto `<prefix>-dev-` y no sobre uno
@@ -1127,6 +1270,11 @@ también tiene `compute.instanceAdmin.v1` (punto 128).
 Dónde: `stages/0-bootstrap/service_accounts.tf:229`; tablas de roles de
 `stages/2-networks/README.md` y `stages/2-networks/envs/*/README.md` (marcadores en los README).
 Si falla: como el punto 97.
+Verificado en parte el 2026-12-02 con `apply.yml`: el hub (36 recursos: VPN, DNS, `onprem-sim` y
+sus políticas de firewall de red; 46933340320) y los tres spokes (43 cada uno: PSA, etiquetas
+seguras y su IAM, política de firewall de red y zonas; dev en 46933340320, qa y prod en
+46941537473) aplicaron con `net_roles` y `net_env_roles`. Sin la VM DNS (`onprem_dns_vm =
+false`), el rol del punto 128 no se usó.
 
 **101. `policyEditor` sobre la política de acceso.** Resuelto en el código el 2026-11-24 (r2/identidad): ninguna cuenta del pipeline recibe roles de la política de acceso.
 Era: que la persona de la etapa 0 pudiera dar `roles/accesscontextmanager.policyEditor` a
@@ -1150,6 +1298,10 @@ uno por proyecto: el de Cloud SQL, por ejemplo, recibe permiso sobre las llaves 
 entornos (riesgo aceptado, ADR 0029 §9).
 Dónde: `stages/1-base/kms.tf:70`.
 Si falla: ver punto 94; si es propagación de IAM, repetir el apply (propuesta).
+Verificado el 2026-12-02 con `apply.yml`: `1-base` dio a los agentes el permiso sobre sus llaves
+(46929070967 y 46933340320) y con esas llaves se crearon los repositorios de Artifact Registry
+(punto 41), el bucket de logs, los buckets de las aplicaciones y las tres instancias de Cloud SQL
+(46933340320 y 46941537473), sin errores de permiso de KMS.
 
 **104. `tagUser` para nodos y VM.** Resuelto en el código el 2026-11-24 (r2/identidad): los permisos de etiquetas cambiaron de lugar.
 Era: que `roles/resourcemanager.tagUser` en el proyecto, que daba `1-base` (`stages/1-base/iam.tf`)
@@ -1165,6 +1317,9 @@ Qué: que todas las APIs que usa `1-base` acepten el proyecto como proyecto de c
 `serviceusage.serviceUsageConsumer` de `0-bootstrap`.
 Dónde: `stages/1-base/providers.tf:4`.
 Si falla: sin indicación en el código.
+Verificado el 2026-12-02 con `apply.yml` (46929070967 y 46933340320): `1-base` aplicó sus 203
+recursos con el proyecto como proyecto de cuota; ningún error de proyecto de cuota (los únicos
+errores fueron los del punto 28).
 
 **106. Dominios permitidos y agentes de servicio.**
 Qué: solo con organización y `directory_customer_id`: que los agentes de servicio de Google
@@ -1203,6 +1358,11 @@ reglas de la política de firewall de red en un proyecto sin organización (HYPO
 Dónde: `modules/firewall/main.tf:25`.
 Si falla: sin indicación en el código; alternativa: reglas por cuenta de servicio de destino en
 lugar de etiquetas (propuesta).
+Verificado en parte el 2026-12-02 con `apply.yml` (dev en 46933340320, qa y prod en
+46941537473): cada spoke creó las llaves `lb_backend` e `iap_ssh` con padre el proyecto
+(`google_tags_tag_key.this[...]: Creation complete`, `tagKeys/<id>`), sus valores, su IAM y las
+reglas de su política de firewall de red que las usan como `target_secure_tags`. Sin VM, que las
+reglas filtren tráfico por etiqueta no se probó.
 
 **111. Una conexión de PSA por spoke.**
 Qué: que cada VPC spoke del mismo proyecto tenga su propia conexión de `servicenetworking` con su
@@ -1210,6 +1370,10 @@ rango (la guía de PSA no lo dice para varias VPC de un proyecto) y que Cloud SQ
 Filestore de cada entorno se creen sobre la suya.
 Dónde: `modules/network-spoke/main.tf:160` (el mismo marcador cubre el destroy, punto 87).
 Si falla: sin indicación en el código.
+Verificado el 2026-12-02 con `apply.yml`: cada spoke creó su rango y su conexión de
+`servicenetworking` (tres `google_service_networking_connection`) y la instancia de Cloud SQL de
+cada entorno se creó sobre la suya (dev en 46933340320, qa y prod en 46941537473); la Connectivity
+Test de dev a su instancia dio `REACHABLE`. Memorystore y Filestore no se desplegaron.
 
 **112. VPN, BGP y DNS entrante con la política del hub.**
 Qué: que los túneles y las sesiones BGP suban con la política de firewall de red de la VPC hub
@@ -1217,6 +1381,15 @@ Qué: que los túneles y las sesiones BGP suban con la política de firewall de 
 `dns_inbound_forwarder_ips`.
 Dónde: `stages/2-networks/firewall.tf:22`; `stages/2-networks/README.md` (marcador en el README).
 Si falla: agregar una regla `allow` desde `onprem_cidrs`, TCP y UDP 53 (lo dice el código).
+Verificado en parte el 2026-12-02 con `apply.yml` (46933340320, hub): con la política de la VPC
+hub se crearon dos gateways de HA VPN, cuatro túneles y cuatro sesiones BGP, y la traza de la
+prueba de humo de dev llegó a un túnel (punto 6). Las consultas de on-premises al DNS entrante no
+se probaron.
+Verificado el 2026-12-02 con `gcloud compute vpn-tunnels list` (21:52 UTC): los cuatro túneles en
+`ESTABLISHED`; y con `gcloud compute routers get-status <router> --region us-central1` (22:12 UTC):
+en el router del hub, las dos sesiones BGP con on-premises en `UP` / `Established`, con 1 ruta
+aprendida cada una; en el de `onprem-sim`, las dos en `UP` / `Established`, con 5 rutas
+aprendidas cada una. La política de firewall de red del hub no impide que suban.
 
 **113. Zona del entorno adjunta a la VPC hub.**
 Qué: que `tf-net-<env>` pueda adjuntar la zona del entorno a la VPC hub del mismo proyecto
@@ -1224,6 +1397,9 @@ Qué: que `tf-net-<env>` pueda adjuntar la zona del entorno a la VPC hub del mis
 por el reenvío entrante del hub.
 Dónde: `stages/2-networks/envs/*/dns.tf:63`.
 Si falla: sin indicación en el código.
+Verificado en parte el 2026-12-02 con `apply.yml` (dev en 46933340320, qa y prod en
+46941537473): el apply de cada spoke, que crea la zona del entorno adjunta a la VPC hub, terminó
+en verde. Que on-premises la resuelva no se probó.
 
 **114. Cuentas nuevas usables en el mismo apply.** Resuelto en el código el 2026-11-24 (r2/identidad): las cuentas de ejecución las crea `1-base`, en un apply anterior.
 Era: que las cuentas de ejecución y la `-sched`, que creaba `3-workloads` en el mismo apply que
@@ -1239,6 +1415,10 @@ Qué: que Cloud Monitoring acepte `starts_with()` sobre `url_map_name`, `cluster
 cada entorno vea solo sus series (las de los tres entornos están en el mismo proyecto).
 Dónde: `modules/observability/main.tf:13`.
 Si falla: sin indicación en el código.
+Verificado en parte el 2026-12-02 con `apply.yml`: Cloud Monitoring aceptó las alertas, el SLO,
+el servicio y el tablero de `observability` de los tres entornos (46933340320 y 46941537473) y,
+con el balanceador encendido en dev y prod, los cambiaron (46965091280). Que cada entorno vea
+solo sus series no se revisó.
 
 **116. Nombre de la instancia de Cloud SQL al recrear un entorno.**
 Qué: el nombre de una instancia borrada no se puede reutilizar de inmediato (HYPOTHESIS del
@@ -1258,6 +1438,10 @@ Verificado el 2026-12-02 con `apply.yml` (46929070967) en `1-base`: el plan de `
 estado vacío local, porque la raíz no tenía estado) y el del apply con `tf-base` dieron la
 misma huella (`Huella igual a la revisada: 5474bef3...`, `Plan: 203 to add`). Falta en las
 demás raíces.
+Verificado el 2026-12-02 en las demás raíces: el trabajo `apply` dio "Huella igual a la revisada"
+en `1-base` otra vez, el hub, el spoke y las cargas de dev (46933340320); en el hub, las cargas
+de dev y los spokes y las cargas de qa y prod (46941537473); y en las cargas de dev y prod con
+Cloud Run y con los dominios (46965091280 y 46971274044).
 
 **118. Cloud Asset lista el proyecto mismo.**
 Qué: que `gcloud asset search-all-resources --scope=projects/<ID>` traiga el propio proyecto (si
@@ -1267,6 +1451,9 @@ Dónde: `.github/workflows/drift.yml:270`, `scripts/unmanaged-resources.py:54`,
 `.github/workflows/destroy.yml:219`.
 Si falla: sin indicación en el código; ajustar la comprobación de los scripts al resultado de la
 API, con su caso en `scripts/selftest.sh` (propuesta).
+Verificado el 2026-12-02 con `drift.yml` (46974125950, trabajo `recursos no administrados
+(proyecto)`, con `tf-read`): el listado trae el proyecto mismo (el script no salió con 2) y la
+cuota de la API alcanzó (438 recursos, punto 49). `destroy-orphans.py` no ha corrido.
 
 **119. Cuotas del proyecto de pruebas.**
 Qué: que las cuotas del proyecto de pruebas (redes, routers, IP por región) alcancen para las
@@ -1314,6 +1501,9 @@ repositorio); ADR 0029 §3.
 Si no se acepta: propuestas no construidas: condicionar la lectura de `tf-read` por prefijo y
 dejar fuera `2-networks/hub/` (el plan del hub lo haría su propia cuenta), o limitar quién toma
 `tf-read` con un atributo de rama (por verificar).
+Verificado el 2026-12-02 con `drift.yml` (46974125950): con `tf-read`, el trabajo de recursos no
+administrados leyó los nueve estados del bucket y los `plan` de las ocho raíces leyeron los
+suyos. Qué valores sensibles guardan y si se acepta sigue sin revisar (backlog D9).
 
 ## 3.11 Agregados por los arreglos de R2 (24 nov 2026)
 
@@ -1338,6 +1528,11 @@ Dónde: `stages/0-bootstrap/wif.tf:46` (`local.wif_deploy`); principales en
 Si falla: sin indicación en el código. Se nota en el primer `apply`: falla la autenticación
 (falla cerrado). Comparar el `job_workflow_ref` del token con el prefijo de `wif.tf`, corregir la
 expresión en `0-bootstrap` y que la persona la vuelva a aplicar (propuesta).
+Verificado en parte el 2026-12-02 con `apply.yml` lanzado con `workflow_dispatch` desde `main`:
+los trabajos `apply` de `common` (`1-base` y el hub) y de `dev` (46933340320), y de `qa` y `prod`
+(46941537473), se autenticaron con la cuenta de su raíz y aplicaron. Falta `push`: en las
+ejecuciones por `push` de los merges del día solo corrió `GCP habilitado` y las raíces se
+saltaron, porque `GCP_ENABLED` valía `false` (por ejemplo, 46940917549). `destroy.yml` no ha corrido.
 
 **124. Trabajo sin entorno o fuera de `main`: `tf-read` y `attribute.deploy = none`.**
 Qué: que un trabajo sin entorno de GitHub (el `plan` de un PR, `drift.yml`), de otra rama, de
@@ -1348,6 +1543,11 @@ Dónde: `stages/0-bootstrap/wif.tf:99`.
 Si falla: sin indicación en el código. Una expresión de mapeo que falla deja sin token a todos
 los trabajos, también a los de `tf-read` (lo dice el código): corregirla en `0-bootstrap` y que
 la persona la vuelva a aplicar (propuesta).
+Verificado en parte el 2026-12-02: los trabajos sin entorno obtuvieron su token sin que fallara
+el mapeo y tomaron `tf-read`: los `plan` de `apply.yml` (46933340320), los de `pr.yml` en un PR
+(46965605317) y `drift.yml` (46974125950); los `apply` de `main` tomaron la cuenta de su entorno
+(punto 123). Que un trabajo sin entorno, de otra rama o de otro flujo no pueda tomar una cuenta
+de escritura no se probó.
 
 **125. Políticas de organización que aplica la persona de la etapa 0.**
 Qué: solo con `org_id`: que la persona que aplica `0-bootstrap` pueda crear las políticas con
@@ -1419,6 +1619,11 @@ errores de propagación, y que la postcondición de `remote_state.tf` las encuen
 Dónde: `stages/1-base/runtime_accounts.tf:223`; `stages/3-workloads/envs/*/remote_state.tf:21`.
 Si falla: sin indicación en el código; repetir el apply de `3-workloads` (propuesta). Si falla
 la postcondición, `applications` de `1-base` no incluye la aplicación (lo dice el mensaje).
+Verificado en parte el 2026-12-02 con `apply.yml`: la postcondición de `remote_state.tf` pasó en
+las tres raíces de `3-workloads` (46933340320 y 46941537473), y las cargas de dev y prod usaron la
+cuenta `run` que creó `1-base` para el servicio de Cloud Run y su usuario IAM de Cloud SQL
+(46958993442 y 46965091280), sin errores de propagación. Las cuentas `gke-nodes`, `workload`,
+`mig` y `sched` no se usaron (sin GKE, MIG ni apagado).
 
 **132. Usuarios IAM de Cloud SQL sin actAs.**
 Qué: que `tf-wl-<env>` cree los usuarios IAM de Cloud SQL de `workload`, `run` y `mig` sin
@@ -1427,6 +1632,10 @@ de su entorno. Ver también punto 14.
 Dónde: `stages/1-base/runtime_accounts.tf:64`.
 Si falla: sin indicación en el código; agregar `workload` a `attached_uses` de `1-base`
 (propuesta).
+Verificado en parte el 2026-12-02 con `apply.yml`: `tf-wl-dev` (46958993442) y `tf-wl-prod`
+(46965091280) crearon el usuario IAM de Cloud SQL de la cuenta `run`
+(`google_sql_user.iam: Creation complete`). Los de `workload` y `mig` no se crearon en el
+escenario B.
 
 **133. Condición de Cloud SQL por instancias del entorno.**
 Qué: que `cloudsql.client` y `cloudsql.instanceUser`, que `1-base` da a `workload`, `run` y
@@ -1504,7 +1713,7 @@ proyecto pueda leer cada atestador (si está en otro proyecto necesita
 y que Cloud Run, que solo tiene la regla por defecto, exija el atestador del primer entorno de la
 promoción que tenga uno (riesgo escrito en el código: Cloud Run de qa y prod solo exige ese). Sin
 la variable sigue el modo de la lista global (punto 42).
-Dónde: `stages/1-base/artifacts.tf:163`; los dos modos en `stages/1-base/artifacts.tf:30`.
+Dónde: `stages/1-base/artifacts.tf:178`; los dos modos en `stages/1-base/artifacts.tf:30`.
 Si falla: sin indicación en el código; volver al modo sin atestadores por entorno mientras se
 corrige (propuesta).
 
@@ -1557,6 +1766,11 @@ Dónde: `.github/workflows/apply.yml:269` (y el comentario de las líneas 10 a 2
 `scripts/disabled-envs.py`.
 Si falla: dejar `GCP_DISABLED_ENVS` vacía (todos los entornos se despliegan) y corregir la
 condición del trabajo que no corrió o que corrió de más (propuesta).
+Verificado en parte el 2026-12-02 con `apply.yml` (46933340320): con dev encendido y su prueba de
+humo en rojo, `qa / 2-networks`, `qa / 3-workloads`, `prod / 2-networks` y `prod / 3-workloads`
+se saltaron (`skipped`). `GCP_DISABLED_ENVS` no se usó en esa ejecución. Quedó en `dev` el
+2026-12-02, justo antes del destroy de dev (46981969680); no ha corrido ningún `apply.yml` desde
+entonces, así que la omisión de los trabajos de dev sigue sin verse.
 
 **144. Patrones `!` de `paths` en `apply.yml`.**
 Qué: que un merge a `main` que solo cambia `gcp-datacenter/docs/**` o archivos `.md` de
@@ -1594,6 +1808,10 @@ ejemplo de Conftest").
 Dónde: `policies/env_root_scope.rego:1`; `policies/resource_locations.rego:1`.
 Si falla: un rechazo de algo que el diseño permite se corrige en la regla, con su prueba y
 revisión de seguridad; uno real se corrige en la raíz (propuesta).
+Verificado el 2026-12-02 con `apply.yml` (46941537473): Conftest pasó (`29 tests, 29 passed`)
+sobre los planes reales de `2-networks/envs/{dev,qa,prod}` y `3-workloads/envs/{dev,qa,prod}`, en
+el trabajo `plan` y otra vez en el `apply`, sin rechazos de `env_root_scope`. Con Cloud Run,
+`resource_locations` rechazó la región en URL del NEG (punto 147); corregido en la regla.
 
 **147. Primer plan real de `0-bootstrap` y `1-base` con `resource_locations`.**
 Qué: que la lista de ubicaciones permitidas (`us-central1`, `us-east4` y sus zonas, `us` y
@@ -1611,6 +1829,9 @@ rechazó porque comparaba el valor entero. La ubicación es correcta; el formato
 nombre del final, y cualquier otra forma se revisa entera (pruebas en
 `resource_locations_test.rego`). Verificado el 2026-12-02 con `bash scripts/policy-check.sh`
 (las pruebas nuevas pasan) y en `pr.yml` del PR del arreglo.
+Verificado en parte el 2026-12-02 con `apply.yml` (46929070967): Conftest pasó sobre el plan real
+de `1-base` (`29 tests, 29 passed`), con los llaveros de `us`. El plan de `0-bootstrap` no se pasó
+por Conftest (no consta en la evidencia del día).
 
 **148. `TestOrg`: políticas con padre proyecto y su destroy.**
 Qué: con organización (`TERRATEST_ORG_ID` y `TEST_ALLOW_ORG`): que la prueba cree las políticas
@@ -1675,6 +1896,10 @@ Dónde: `stages/0-bootstrap/service_accounts.tf:108` (`local.workloads_condition
 Si falla: sin indicación en el código. Si el apply del entorno falla con un permiso negado,
 corregir la expresión con el nombre que muestre el error y volver a aplicar la etapa 0 a mano; no
 quitar la condición (propuesta).
+Verificado en parte el 2026-12-02 con `apply.yml`: `tf-wl-dev` (46933340320), `tf-wl-qa` y
+`tf-wl-prod` (46941537473) crearon su instancia de Cloud SQL con `cloudsql.admin` condicionado, y
+dev y prod crearon el usuario IAM de su cuenta `run` (46958993442 y 46965091280). Sin réplica de
+DR, GKE ni bóveda en el escenario B; los rechazos entre entornos no se probaron.
 
 **153. Roles finos de `tf-wl-<env>`: `container.clusterAdmin` y cinco roles de Monitoring.**
 Qué: que `container.clusterAdmin` alcance para el clúster y los pools de `3-workloads` (la raíz
@@ -1695,6 +1920,11 @@ check configuration is referenced by an alert policy". Corregido en
 `modules/observability/main.tf` con `create_before_destroy`. Con el arreglo, el mismo plan
 muestra `+/-` (crea primero): `Plan: 2 to add, 3 to change, 2 to destroy`. Que el reemplazo pase
 en el apply con los dominios es HYPOTHESIS hasta esa ejecución.
+Verificado el 2026-12-02 con `apply.yml` (46971274044): en dev y prod el apply creó la
+verificación nueva, actualizó la alerta y destruyó la vieja, con `Plan: 2 to add, 3 to change, 2
+to destroy` en cada uno; la prueba de humo pasó. Los cinco roles de Monitoring alcanzaron para el
+módulo `observability` en los tres entornos (46933340320, 46941537473 y esa ejecución), sin
+`monitoring.editor`. `container.clusterAdmin` no se probó: no hay GKE en el escenario B.
 
 **154. Regla 2 de la denegación con Service Usage.**
 Qué: la regla sin etiqueta niega además `serviceusage.googleapis.com/services.enable`,
@@ -1738,6 +1968,9 @@ Verificado el 2026-12-02 con `apply.yml` lanzado con `workflow_dispatch` (469290
 `1-base / apply` (entorno `common`) se autenticó con la cuenta de `1-base` (paso "Autenticar
 con Workload Identity Federation (cuenta de la raíz)" en verde). Faltan `push`,
 `destroy.yml` y los casos que deben dar `'none'`.
+Verificado también el 2026-12-02 para los entornos, con `workflow_dispatch`: los `apply` del hub y
+de `dev` (46933340320) y los de `qa` y `prod` (46941537473) se autenticaron con la cuenta de su
+raíz. Siguen faltando `push`, `destroy.yml` y los casos que deben dar `'none'`.
 
 **157. Rol del apagado condicionado al entorno.**
 Qué: que los tres trabajos del apagado (`instances.patch`, `nodePools.setAutoscaling` y
@@ -1803,6 +2036,12 @@ de `a3d1f62`: "malas: 0; marcadores sin fila: 0"). Fuera de los `.tf`, los READM
 las pruebas tienen marcadores propios (al final de esta sección). "Si falla" cita el código
 cuando lo dice; si no, la entrada dice "sin indicación".
 
+Revisado el 2026-12-02 sobre `679ead0` con los `grep` de arriba y un script que compara las
+tablas con el código: siguen 136 líneas en 53 archivos;
+tres marcadores se habían movido con los arreglos del despliegue (`artifacts.tf:178`,
+`observability/main.tf:232` y `:317`) y se corrigieron sus filas ("filas: 118 malas o sin fila:
+0"). Las filas con un resultado del despliegue lo dicen en "Qué verificar".
+
 ### Etapa 0 (`stages/0-bootstrap`)
 
 | Archivo:línea | Qué verificar | Si falla |
@@ -1842,7 +2081,7 @@ cuando lo dice; si no, la entrada dice "sin indicación".
 | Archivo:línea | Qué verificar | Si falla |
 |---|---|---|
 | `artifacts.tf:89` | CMEK del repositorio de Artifact Registry (punto 41) | Ver punto 41 |
-| `artifacts.tf:163` | Binary Authorization: la imagen de un repositorio del proyecto pasa y otra se rechaza (punto 42); con atestadores por entorno, una imagen de dev no entra a prod (punto 139) | Ver puntos 42 y 139 |
+| `artifacts.tf:178` | Binary Authorization: la imagen de un repositorio del proyecto pasa y otra se rechaza (punto 42); con atestadores por entorno, una imagen de dev no entra a prod (punto 139) | Ver puntos 42 y 139 |
 | `kms.tf:70` | Cada agente existe antes de recibir el permiso sobre su llave y puede cifrar (punto 103) | Ver punto 103 |
 | `main.tf:56` | `tf-base` escribe la configuración de auditoría con la condición y aparecen los registros de acceso a datos (punto 28) | Ver punto 28 |
 | `main.tf:152` | Canal de operaciones: la lista acepta correo de Cloud Monitoring (punto 138) | Ver punto 138 |
@@ -1883,7 +2122,7 @@ cuando lo dice; si no, la entrada dice "sin indicación".
 | Archivo:línea | Qué verificar | Si falla |
 |---|---|---|
 | `load_balancing.tf:98` (x3) | Que el mismo grupo de instancias y el mismo NEG sin servidor sirvan a la vez al balanceador externo y al interno | Sin indicación |
-| `load_balancing.tf:193` (x3) | El certificado administrado se activa cuando los registros A de `domain_names` apuntan a `lb_ip_address` | Crear los registros en la zona pública (fuera del repositorio) |
+| `load_balancing.tf:193` (x3) | El certificado administrado se activa cuando los registros A de `domain_names` apuntan a `lb_ip_address`. Verificado el 2026-12-02 en dev y prod con nombres de sslip.io (`apply.yml` 46971274044 y `gcloud compute ssl-certificates list`): `ACTIVE` el de dev a las 15:20 y los dos hacia las 15:27, hora local; qa no tiene balanceador | Crear los registros en la zona pública (fuera del repositorio) |
 | `load_balancing.tf:234` (x3) | Registros de `internal_lb_dns_authorization_records_by_region` y certificado interno de DR `ACTIVE` sin balanceador (punto 54) | Ver punto 54 |
 | `main.tf:59` (x3) | El `tagUser` sobre los valores basta para la plantilla del MIG y los pools con etiquetas (punto 136; el 104 quedó resuelto en el código) | Ver punto 136 |
 | `operations.tf:58` (x3) | Con `off_hours_shutdown`: respaldo diario de Cloud SQL dentro de la ventana movida y qué pasa los días apagados (punto 76) | Ver punto 76 |
@@ -1904,7 +2143,7 @@ cuando lo dice; si no, la entrada dice "sin indicación".
 | `backup-dr/main.tf:64` | `log_retention_days` aceptado y recuperación a un punto en el tiempo de esos días (punto 45) | Ver punto 45 |
 | `backup-dr/main.tf:98` | Backup for GKE en otra región, complemento activo y permiso del agente de `gkebackup` sobre la llave | Sin indicación |
 | `cloud-run/main.tf:10` | Salida directa a la VPC con la red y la subred del spoke como `projects/<proyecto>/...` | Sin indicación |
-| `cloud-run/main.tf:35` | `invoker_iam_disabled` y `run.app` no alcanzable desde internet (punto 16) | Ver punto 16 |
+| `cloud-run/main.tf:35` | `invoker_iam_disabled` y `run.app` no alcanzable desde internet (punto 16). Verificado el 2026-12-02 en dev y prod (punto 16) | Ver punto 16 |
 | `cloud-sql/main.tf:10` | `pgaudit.log` con varias clases; la réplica acepta las mismas banderas | Ver punto 14 |
 | `cloud-sql/main.tf:103` | Segundo plan sin cambios en `backup_configuration` con el plan de Backup and DR asociado (punto 45) | `ignore_changes` sobre ese bloque (lo dice el código) |
 | `cloud-sql/main.tf:206` | Agente de Cloud SQL con permiso sobre `kms_key` (lo da `1-base`, punto 103) | Sin indicación |
@@ -1924,7 +2163,7 @@ cuando lo dice; si no, la entrada dice "sin indicación".
 | `gke/main.tf:242` | Nodos con las etiquetas seguras del spoke: `tagUser` de proyecto del agente (0-bootstrap), `tagHoldAdmin` y `tagUser` sobre el valor (spoke) (puntos 136 y 137) | Ver punto 136 |
 | `gke/main.tf:279` | Con `scheduled_scaling`: plan sin cambios en los pools y el clúster después de un apagado y un encendido (punto 71) | Ver punto 71 |
 | `hybrid-connectivity/main.tf:143` | Interfaces y sesiones BGP de los attachments DEDICATED y PARTNER | Sin indicación |
-| `load-balancer/main.tf:187` | Certificado administrado ACTIVE cuando los registros A apuntan a la IP; puede tardar hasta 60 min | Crear los registros A |
+| `load-balancer/main.tf:187` | Certificado administrado ACTIVE cuando los registros A apuntan a la IP; puede tardar hasta 60 min. Verificado el 2026-12-02 (ver `load_balancing.tf:193`): unos 2 min (dev) y 9 min (prod) después del fin del apply 46971274044, a las 15:18 hora local | Crear los registros A |
 | `load-balancer/main.tf:357` | Certificado interno tras los registros de `dns_authorization_records`; una CA pública no emite para `*.internal` | Usar `certificate_manager_certificates` |
 | `load-balancer/main.tf:463` | On-premises llega al balanceador interno de DR por las dos VPN (punto 44) | Ver punto 44 |
 | `log-export/main.tf:18` | Que la API de Cloud Storage acepte el número de proyecto (`project_number`); ninguna raíz lo pasa (punto 27, obsoleto) | Sin indicación |
@@ -1938,8 +2177,8 @@ cuando lo dice; si no, la entrada dice "sin indicación".
 | `network-spoke/variables.tf:115` | Lo mismo en los spokes; dev y qa con 0.5 sí se marcan (punto 62) | Ver punto 62 |
 | `observability/main.tf:13` | `starts_with()` y `metadata.user_labels.env` aceptados en alertas, SLO y tablero; cada entorno ve solo sus series (punto 115) | Sin indicación |
 | `observability/main.tf:75` | Los buzones de `notification_emails` existen y aceptan las alertas | Sin indicación |
-| `observability/main.tf:223` | La alerta de memoria de VM necesita Ops Agent | Sin él la condición queda sin datos |
-| `observability/main.tf:308` | SLI por solicitudes con los filtros del balanceador y `select_slo_burn_rate` con tráfico real | Sin indicación |
+| `observability/main.tf:232` | La alerta de memoria de VM necesita Ops Agent | Sin él la condición queda sin datos |
+| `observability/main.tf:317` | SLI por solicitudes con los filtros del balanceador y `select_slo_burn_rate` con tráfico real | Sin indicación |
 | `off-hours-shutdown/main.tf:97` | Trabajos de Cloud Scheduler en 2xx con el token de la cuenta `-sched` y operación de la API en `DONE` (puntos 70 y 71) | Ver punto 70 |
 | `off-hours-shutdown/main.tf:101` | `setSize` de un pool regional cuenta `nodeCount` por zona; la operación del primer paso termina antes del segundo (punto 71) | Ver punto 71 |
 | `org/main.tf:22` | Con organización: ubicaciones permitidas (punto 3) | Ver punto 3 |

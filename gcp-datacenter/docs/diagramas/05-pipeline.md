@@ -1,7 +1,10 @@
 # Diagrama 5: pipeline
 
 Cómo llega un cambio de un pull request a los tres entornos, cómo se detecta el drift y cómo se
-destruye un entorno de prueba. Es diseño: ningún flujo ha corrido contra GCP.
+destruye un entorno de prueba. Es el diseño. El 2026-12-02 corrieron contra el proyecto real
+`apply.yml` (hasta la primera ejecución en verde de los tres entornos, 46941537473), `pr.yml` en
+los PR de los arreglos y `drift.yml` (46974125950); `destroy.yml` todavía no
+([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)).
 
 ![Pipeline: de un pull request a los tres entornos](img/05-pipeline.png)
 

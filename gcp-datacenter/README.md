@@ -6,9 +6,19 @@ Secret Manager, Binary Authorization), red hub y spoke con conectividad híbrida
 cada entorno (`dev`, `qa`, `prod`), con políticas de Conftest y flujos de GitHub Actions. El
 diseño de varios proyectos vive en la rama `archivo/multiproyecto`.
 
-**Estado:** todo se construyó y se probó **sin acceso a GCP**. Nada se ha aplicado todavía. Lo
-que este documento dice del comportamiento en GCP es diseño, no resultado; lo que solo se
-comprueba con un apply está en [`docs/pendientes-apply.md`](docs/pendientes-apply.md).
+**Estado:** se construyó y se probó sin acceso a GCP hasta el 1 dic 2026. El 2026-12-02 se
+aplicó en el proyecto real, sin organización y en prueba gratuita: `0-bootstrap` a mano y, por el
+pipeline, `1-base`, el hub y los spokes y las cargas de `dev`, `qa` y `prod`, con Cloud Run
+detrás del balanceador en dev y prod (escenario B; qa sin balanceador por la cuota de reglas de
+Cloud Armor). `drift.yml` dio las ocho raíces sin cambios y 0 recursos no administrados
+(ejecución 46974125950). Los resultados, con sus ejecuciones, están en
+[`docs/despliegue-prueba-gratuita.md`](docs/despliegue-prueba-gratuita.md) y en
+[`docs/pendientes-apply.md`](docs/pendientes-apply.md). Siguen siendo diseño sin aplicar: GKE,
+MIG, Filestore, Memorystore, Backup and DR y el simulacro de DR, el balanceador interno, la
+política de denegación (necesita organización) y la evaluación con Security Command Center. Dev
+se destruyó con `destroy.yml` el mismo día (46981969680, 28 recursos); su búsqueda de huérfanos
+quedó en rojo por un respaldo retenido de Cloud SQL, borrado después a mano, cuya entrada sigue
+en Cloud Asset. Lo que este documento dice de las piezas sin aplicar es diseño, no resultado.
 
 El diseño vigente es el del [ADR 0029](docs/adr/0029-un-solo-proyecto.md), que manda sobre
 [`docs/CONTRATO.md`](docs/CONTRATO.md) donde choquen. Las demás decisiones están en
@@ -365,7 +375,9 @@ equipo. La lista de lo que hay que configurar está en [`docs/pipeline.md`](docs
 
 Estado al 24 nov 2026, con el diseño de un solo proyecto (ADR 0029). "Demostrado sin GCP" dice
 con qué comando; lo demás espera al primer apply. Los números de pendientes remiten a
-[`docs/pendientes-apply.md`](docs/pendientes-apply.md).
+[`docs/pendientes-apply.md`](docs/pendientes-apply.md). La tabla se deja como estaba ese día; el
+estado después del despliegue del 2026-12-02, criterio por criterio, está en
+[`docs/despliegue-prueba-gratuita.md`](docs/despliegue-prueba-gratuita.md) §4.
 
 | Criterio de la especificación | Cómo lo aborda el repositorio | Estado |
 |---|---|---|

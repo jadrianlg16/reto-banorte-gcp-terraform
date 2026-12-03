@@ -12,7 +12,11 @@ El plan anterior, de varios proyectos, está en la rama `archivo/multiproyecto`.
 **Estado:** propuesta. Fechas, asistentes y modalidad por confirmar con el cliente. Las sesiones 2
 y 3 tienen ejercicios que necesitan el proyecto de prueba desplegado
 ([`guia-colaborador-gcp.md`](guia-colaborador-gcp.md)); sin él, se hacen como recorrido del
-procedimiento sobre el repositorio.
+procedimiento sobre el repositorio. El 2026-12-02 se desplegó el escenario B en el proyecto real
+([`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md)); lo que enseñó ese despliegue
+está al final, en "Lecciones del despliegue real", y entra en la sesión 2. El proyecto se borra
+el viernes 4 dic (decisión del dueño del 2 dic), así que los ejercicios después de esa fecha
+necesitan otro proyecto.
 
 ## Participantes y preparación
 
@@ -109,3 +113,37 @@ recuperado (RPO), o el recorrido de mesa firmado.
 - Preguntas abiertas registradas como incidencias del repositorio.
 - Firma de recibido por el responsable del cliente (forma parte del acta de aceptación).
 - Apagar lo que se encendió para los ejercicios (guía, sección I).
+
+## Lecciones del despliegue real (2026-12-02)
+
+`apply.yml` necesitó cuatro intentos hasta la primera cadena completa en verde (46941537473) y
+tres ejecuciones más para Cloud Run y los dominios. Cada falla se corrigió con un PR, sin tocar
+nada a mano en GCP. Detalle en [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md)
+§2 y §3, y en los puntos citados de [`pendientes-apply.md`](pendientes-apply.md).
+
+| PR | Qué falló | Por qué | Arreglo |
+|---|---|---|---|
+| #8 | `terraform init` del plan de `1-base` (46824239644) | Con un prefijo sin estado, el backend `gcs` toma el candado y escribe un estado vacío aunque el plan lleve `-lock=false`; `tf-read` solo lee | El plan comprueba si existe el estado; si da 404, parte de un backend local vacío. El `apply` crea el estado con la cuenta de la raíz |
+| #10 | Apply de `1-base` con un 400 (46929070967) | El servicio de auditoría de Cloud SQL es `cloudsql.googleapis.com`; `sqladmin.googleapis.com` es el nombre de la API (punto 28) | Nombre corregido |
+| #11 | Prueba de humo de dev (46933340320) | Tres causas en el código de la prueba: una salida null que no se guarda en el estado, la red en un formato que `gcloud` no acepta y `UNKNOWN_IP` después del túnel (no hay VM en `onprem-sim`) | Prueba corregida; `UNKNOWN_IP` después del túnel se acepta (punto 50) |
+| #12 | Segundo plan de dev con un cambio perpetuo (46941537473) | La API devuelve el tablero con otra forma (`targetAxis`, sin los ceros) | JSON del tablero en la forma de la API (punto 48) |
+| #13 | Creación de Cloud Run con un 403 (46958993442) | Quien crea el servicio necesita leer la imagen: `tf-wl-<env>` no tenía Artifact Registry Reader | `1-base` le da lectura sobre los repositorios de su entorno (punto 42) |
+| #14 | Plan de `pr.yml` y plan local con los dominios (46965605317) | La API devuelve `scaling` del servicio; la región del NEG llega como URL y `resource_locations` la rechazaba; una verificación de disponibilidad que usa una alerta no se puede borrar primero | `ignore_changes = [scaling]`, regla que acepta la región en URL, `create_before_destroy` en la verificación (puntos 48, 147 y 153) |
+| #15 | Recursos no administrados, corrida a mano: 103 de 439 | Cloud Asset nombra zonas, registros, revisiones y la política de Binary Authorization con otra forma que el estado, y Google reserva direcciones y respaldos propios | Formas reales en el script y en la lista de permitidos; `drift.yml` 46974125950 con 0 (punto 49) |
+
+Lecciones de operación:
+
+- **Cuota de cuentas de servicio por minuto.** El primer apply de `1-base` crea muchas cuentas y
+  puede dar un 429; basta volver a correr (46929070967, `despliegue-prueba-gratuita.md` §1.2).
+- **`GCP_TFVARS_JSON` sin BOM.** La primera subida desde PowerShell 5.1 con una tubería agregó un
+  BOM de UTF-8; se volvió a subir desde Git Bash con `gh variable set GCP_TFVARS_JSON < archivo`.
+- **Certificados administrados.** Solo pasan a `ACTIVE` con un nombre que resuelva a la IP del
+  balanceador. Sin dominio propio sirvió sslip.io: `ACTIVE` de 2 a 9 min después del apply
+  (46971274044).
+- **Merges a `main`.** En las ocho ejecuciones por `push` de los merges de los PR #8 a #15 solo
+  corrió `GCP habilitado` y las raíces se saltaron, porque `GCP_ENABLED` valía `false` en ese
+  momento (aviso `GCP_ENABLED no es "true"` en cada una, `gh run view <id> --log`). Así un merge
+  no aplica nada, y cada despliegue se lanzó a propósito con `workflow_dispatch`.
+- **Evidencia sin datos del proyecto.** Los registros de Actions son públicos mientras el
+  repositorio lo sea: el ID del proyecto, las IP y los correos no se copian a los documentos
+  (`<ID>`, `<ip-con-guiones>`).
