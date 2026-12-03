@@ -417,6 +417,7 @@ Verificado el 2026-12-02 con `apply.yml` (46933340320, trabajo `1-base / apply`)
 del PR #10: `tf-base` creó la configuración de acceso a datos de `cloudsql.googleapis.com`
 (`audit_config/cloudsql.googleapis.com: Creation complete`) y las dos cuentas del 429 (`Apply
 complete! Resources: 85 added`). Que `tf-base` no pueda asignar otros roles sigue sin probarse.
+Arreglo construido en `fix/cuentas-en-tandas`, sin aplicar.
 
 **29. Permisos heredados de la cuenta de la etapa de proyectos (HYPOTHESIS).** Obsoleto por el ADR 0029 (un solo proyecto).
 No hay jerarquía ni proyecto de red aparte de donde heredar: las cuentas de spoke tienen

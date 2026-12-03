@@ -44,6 +44,15 @@ Identity necesita el pool `<proyecto>.svc.id.goog`, que GKE crea con el primer c
 proyecto: `gke_workload_identity_bindings` queda en `false` hasta el primer apply de
 `3-workloads` con `enable_gke` y después se pone en `true`.
 
+Las cuentas se crean en cinco tandas, una por uso (`gke_nodes`, `mig`, `run`, `workload` y
+`scheduler`), cada una en su recurso y con `time_sleep` de 60 s antes de cada tanda después de la
+primera (proveedor `hashicorp/time`). El 2026-12-02 el primer apply en un proyecto vacío falló
+con `Error 429 ... Service accounts created per minute per project` en 2 de las 14 cuentas
+(punto 28 de `docs/pendientes-apply.md`). La tanda depende solo del uso: otro entorno u otra
+aplicación no mueve cuentas existentes a otro recurso. Los bloques `moved` del final de
+`runtime_accounts.tf` llevan a su tanda las 14 cuentas que ya existían en
+`google_service_account.runtime`.
+
 El enlace usa el principalSet de Workload Identity Federation for GKE de todos los pods de un
 clúster (`…/kubernetes.cluster/https://container.googleapis.com/v1/projects/<proyecto>/locations/<ubicación>/clusters/<clúster>`)
 y no `serviceAccount:<proyecto>.svc.id.goog[<ns>/<cuenta>]`, que vale desde cualquier clúster del
@@ -169,6 +178,7 @@ registro entero).
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9 |
 | <a name="requirement_google"></a> [google](#requirement\_google) | ~> 6.0 |
+| <a name="requirement_time"></a> [time](#requirement\_time) | ~> 0.13 |
 
 ## Providers
 
@@ -176,6 +186,7 @@ registro entero).
 | ---- | ------- |
 | <a name="provider_google"></a> [google](#provider\_google) | ~> 6.0 |
 | <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
+| <a name="provider_time"></a> [time](#provider\_time) | ~> 0.13 |
 
 ## Modules
 
@@ -207,9 +218,17 @@ registro entero).
 | [google_secret_manager_secret_iam_member.runtime](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret_iam_member) | resource |
 | [google_service_account.onprem_dns](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
 | [google_service_account.runtime](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
+| [google_service_account.runtime_mig](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
+| [google_service_account.runtime_run](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
+| [google_service_account.runtime_scheduler](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
+| [google_service_account.runtime_workload](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
 | [google_service_account_iam_member.onprem_dns_hub_user](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account_iam_member) | resource |
 | [google_service_account_iam_member.workload_identity](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account_iam_member) | resource |
 | [google_service_account_iam_member.workloads_user](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account_iam_member) | resource |
+| [time_sleep.runtime_before_mig](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
+| [time_sleep.runtime_before_run](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
+| [time_sleep.runtime_before_scheduler](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
+| [time_sleep.runtime_before_workload](https://registry.terraform.io/providers/hashicorp/time/latest/docs/resources/sleep) | resource |
 | [terraform_remote_state.bootstrap](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/data-sources/remote_state) | data source |
 
 ## Inputs

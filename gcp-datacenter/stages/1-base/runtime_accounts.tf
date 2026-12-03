@@ -90,11 +90,40 @@ locals {
     },
   )
 
+  # Tandas de creación (punto 28 de pendientes-apply.md). El 2026-12-02 el primer apply falló con
+  # "Error 429 ... Service accounts created per minute per project" en 2 de las 14 cuentas: en
+  # ese proyecto pasaron 4 creaciones por minuto (ejecución 46929070967) y el proveedor reintenta
+  # un 429 solo mientras dura la petición (request_timeout, 120 s por defecto). Por eso las
+  # cuentas se crean por uso, una tanda por recurso, con una espera de
+  # runtime_account_batch_wait entre tandas (time_sleep): con una aplicación cada tanda tiene 3
+  # cuentas (2 la del apagado). La tanda de una cuenta depende solo de su uso, así que agregar un
+  # entorno o una aplicación no mueve las cuentas que ya existen a otro recurso.
+  # Cada tanda tiene su propio recurso porque Terraform ordena recursos, no instancias de un
+  # for_each. La primera conserva el nombre google_service_account.runtime; las demás llegaron
+  # con los bloques moved del final de este archivo.
+  runtime_account_batches = ["gke_nodes", "mig", "run", "workload", "scheduler"]
+  runtime_accounts_by_batch = {
+    for u in local.runtime_account_batches : u => { for k, a in local.runtime_accounts : k => a if a.use == u }
+  }
+  # Se cuenta desde que termina la tanda anterior; el proveedor ya espera 10 s después de crear
+  # cada cuenta, así que entre dos tandas pasan al menos 70 s.
+  runtime_account_batch_wait = "60s"
+
+  # Las cinco tandas juntas, con la misma forma que el for_each de antes: "<env>/<app>/<uso>" →
+  # cuenta.
+  runtime_service_accounts = merge(
+    google_service_account.runtime,
+    google_service_account.runtime_mig,
+    google_service_account.runtime_run,
+    google_service_account.runtime_workload,
+    google_service_account.runtime_scheduler,
+  )
+
   # Correos armados con los atributos configurados (account_id y project) y no con email, que
   # solo se conoce al crear la cuenta: 3-workloads usa el correo como llave de for_each (usuarios
   # IAM de Cloud SQL) y el primer plan debe conocerlo. La referencia al recurso mantiene el orden.
   runtime_emails = {
-    for k, sa in google_service_account.runtime : k => "${sa.account_id}@${sa.project}.iam.gserviceaccount.com"
+    for k, sa in local.runtime_service_accounts : k => "${sa.account_id}@${sa.project}.iam.gserviceaccount.com"
   }
 
   # Condición de Cloud SQL: solo las instancias del entorno (<prefix>-<env>-data-..., nombre del
@@ -220,11 +249,17 @@ locals {
   }
 }
 
+# Cuentas de ejecución en cinco tandas (local.runtime_account_batches): gke_nodes, mig, run,
+# workload y scheduler, con time_sleep entre una y otra. Los cinco recursos tienen el mismo
+# cuerpo; solo cambian la tanda de su for_each y la espera de la que dependen. Con
+# onprem_dns_vm, la cuenta de la VM DNS (onprem_dns.tf) se crea junto con la primera tanda.
 # VERIFICAR-EN-APPLY: que 3-workloads pueda usar una cuenta recién creada en el apply siguiente
 # (nodos de GKE, plantilla del MIG, Cloud Run, usuarios IAM de Cloud SQL y trabajos de Cloud
 # Scheduler) sin errores de propagación.
+# VERIFICAR-EN-APPLY: que el primer apply en un proyecto nuevo cree las cuentas sin el 429 de
+# cuentas creadas por minuto (punto 28), con el límite del proyecto nuevo.
 resource "google_service_account" "runtime" {
-  for_each = local.runtime_accounts
+  for_each = local.runtime_accounts_by_batch["gke_nodes"]
 
   project      = local.project_id
   account_id   = each.value.account_id
@@ -237,6 +272,109 @@ resource "google_service_account" "runtime" {
       error_message = "El ID de cuenta de servicio <prefix>-<entorno>-<aplicación>-<uso> debe tener de 6 a 30 caracteres (ADR 0017)."
     }
   }
+}
+
+# Espera antes de cada tanda. triggers lleva las cuentas de la tanda siguiente: si llegan cuentas
+# nuevas (otro entorno u otra aplicación), la espera se reemplaza y vuelve a correr antes de
+# crearlas; si no, el apply no espera nada. No crea nada en GCP.
+resource "time_sleep" "runtime_before_mig" {
+  create_duration = local.runtime_account_batch_wait
+  triggers        = { accounts = join(",", sort(keys(local.runtime_accounts_by_batch["mig"]))) }
+
+  depends_on = [google_service_account.runtime]
+}
+
+resource "google_service_account" "runtime_mig" {
+  for_each = local.runtime_accounts_by_batch["mig"]
+
+  project      = local.project_id
+  account_id   = each.value.account_id
+  display_name = "${each.value.application} ${each.value.use} (${each.value.environment})"
+  description  = "Cuenta de ejecución ${each.value.use} de la aplicación ${each.value.application} en ${each.value.environment}. Administrada por Terraform (1-base)."
+
+  lifecycle {
+    precondition {
+      condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", each.value.account_id))
+      error_message = "El ID de cuenta de servicio <prefix>-<entorno>-<aplicación>-<uso> debe tener de 6 a 30 caracteres (ADR 0017)."
+    }
+  }
+
+  depends_on = [time_sleep.runtime_before_mig]
+}
+
+resource "time_sleep" "runtime_before_run" {
+  create_duration = local.runtime_account_batch_wait
+  triggers        = { accounts = join(",", sort(keys(local.runtime_accounts_by_batch["run"]))) }
+
+  depends_on = [google_service_account.runtime_mig]
+}
+
+resource "google_service_account" "runtime_run" {
+  for_each = local.runtime_accounts_by_batch["run"]
+
+  project      = local.project_id
+  account_id   = each.value.account_id
+  display_name = "${each.value.application} ${each.value.use} (${each.value.environment})"
+  description  = "Cuenta de ejecución ${each.value.use} de la aplicación ${each.value.application} en ${each.value.environment}. Administrada por Terraform (1-base)."
+
+  lifecycle {
+    precondition {
+      condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", each.value.account_id))
+      error_message = "El ID de cuenta de servicio <prefix>-<entorno>-<aplicación>-<uso> debe tener de 6 a 30 caracteres (ADR 0017)."
+    }
+  }
+
+  depends_on = [time_sleep.runtime_before_run]
+}
+
+resource "time_sleep" "runtime_before_workload" {
+  create_duration = local.runtime_account_batch_wait
+  triggers        = { accounts = join(",", sort(keys(local.runtime_accounts_by_batch["workload"]))) }
+
+  depends_on = [google_service_account.runtime_run]
+}
+
+resource "google_service_account" "runtime_workload" {
+  for_each = local.runtime_accounts_by_batch["workload"]
+
+  project      = local.project_id
+  account_id   = each.value.account_id
+  display_name = "${each.value.application} ${each.value.use} (${each.value.environment})"
+  description  = "Cuenta de ejecución ${each.value.use} de la aplicación ${each.value.application} en ${each.value.environment}. Administrada por Terraform (1-base)."
+
+  lifecycle {
+    precondition {
+      condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", each.value.account_id))
+      error_message = "El ID de cuenta de servicio <prefix>-<entorno>-<aplicación>-<uso> debe tener de 6 a 30 caracteres (ADR 0017)."
+    }
+  }
+
+  depends_on = [time_sleep.runtime_before_workload]
+}
+
+resource "time_sleep" "runtime_before_scheduler" {
+  create_duration = local.runtime_account_batch_wait
+  triggers        = { accounts = join(",", sort(keys(local.runtime_accounts_by_batch["scheduler"]))) }
+
+  depends_on = [google_service_account.runtime_workload]
+}
+
+resource "google_service_account" "runtime_scheduler" {
+  for_each = local.runtime_accounts_by_batch["scheduler"]
+
+  project      = local.project_id
+  account_id   = each.value.account_id
+  display_name = "${each.value.application} ${each.value.use} (${each.value.environment})"
+  description  = "Cuenta de ejecución ${each.value.use} de la aplicación ${each.value.application} en ${each.value.environment}. Administrada por Terraform (1-base)."
+
+  lifecycle {
+    precondition {
+      condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", each.value.account_id))
+      error_message = "El ID de cuenta de servicio <prefix>-<entorno>-<aplicación>-<uso> debe tener de 6 a 30 caracteres (ADR 0017)."
+    }
+  }
+
+  depends_on = [time_sleep.runtime_before_scheduler]
 }
 
 # Lectura de los secretos del entorno por las cuentas workload y run (ADR 0015: los valores los
@@ -266,7 +404,7 @@ resource "google_artifact_registry_repository_iam_member" "runtime_reader" {
 resource "google_service_account_iam_member" "workloads_user" {
   for_each = { for k, a in local.runtime_accounts : k => a if contains(local.attached_uses, a.use) }
 
-  service_account_id = google_service_account.runtime[each.key].name
+  service_account_id = local.runtime_service_accounts[each.key].name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${local.stage_service_accounts["3-workloads/${each.value.environment}"]}"
 }
@@ -288,7 +426,57 @@ resource "google_service_account_iam_member" "workloads_user" {
 resource "google_service_account_iam_member" "workload_identity" {
   for_each = var.gke_workload_identity_bindings ? local.workload_identity_clusters : {}
 
-  service_account_id = google_service_account.runtime["${each.value.environment}/${each.value.application}/workload"].name
+  service_account_id = local.runtime_service_accounts["${each.value.environment}/${each.value.application}/workload"].name
   role               = "roles/iam.workloadIdentityUser"
   member             = local.workload_identity_members[each.key]
+}
+
+# Hasta el 2026-12-02 todas las cuentas estaban en google_service_account.runtime. Estos bloques
+# llevan las que ya existen a su tanda sin destruirlas ni reemplazarlas. Cubren la configuración
+# aplicada ese día (dev, qa y prod; aplicación app; apagado en dev y qa: las 14 cuentas de la
+# ejecución 46929070967). En un proyecto nuevo no hacen nada. Un estado con otras aplicaciones
+# necesitaría sus propios bloques: sin ellos el plan propondría reemplazar esas cuentas.
+moved {
+  from = google_service_account.runtime["dev/app/mig"]
+  to   = google_service_account.runtime_mig["dev/app/mig"]
+}
+moved {
+  from = google_service_account.runtime["qa/app/mig"]
+  to   = google_service_account.runtime_mig["qa/app/mig"]
+}
+moved {
+  from = google_service_account.runtime["prod/app/mig"]
+  to   = google_service_account.runtime_mig["prod/app/mig"]
+}
+moved {
+  from = google_service_account.runtime["dev/app/run"]
+  to   = google_service_account.runtime_run["dev/app/run"]
+}
+moved {
+  from = google_service_account.runtime["qa/app/run"]
+  to   = google_service_account.runtime_run["qa/app/run"]
+}
+moved {
+  from = google_service_account.runtime["prod/app/run"]
+  to   = google_service_account.runtime_run["prod/app/run"]
+}
+moved {
+  from = google_service_account.runtime["dev/app/workload"]
+  to   = google_service_account.runtime_workload["dev/app/workload"]
+}
+moved {
+  from = google_service_account.runtime["qa/app/workload"]
+  to   = google_service_account.runtime_workload["qa/app/workload"]
+}
+moved {
+  from = google_service_account.runtime["prod/app/workload"]
+  to   = google_service_account.runtime_workload["prod/app/workload"]
+}
+moved {
+  from = google_service_account.runtime["dev/app/scheduler"]
+  to   = google_service_account.runtime_scheduler["dev/app/scheduler"]
+}
+moved {
+  from = google_service_account.runtime["qa/app/scheduler"]
+  to   = google_service_account.runtime_scheduler["qa/app/scheduler"]
 }
