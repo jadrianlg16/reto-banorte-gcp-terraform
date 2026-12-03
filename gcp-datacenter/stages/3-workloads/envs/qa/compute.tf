@@ -48,6 +48,21 @@ module "gke" {
 # la cuenta workload lo crea 1-base (gke_workload_identity_bindings) después del primer clúster
 # del proyecto; esta raíz no administra IAM de cuentas de servicio (service_accounts.tf).
 
+locals {
+  # Metadatos de las VM del MIG. La imagen (copia de Debian 12) no sirve HTTP: sin el guion de
+  # arranque la verificación de salud falla y la autocuración recrea la VM sin fin. El guion
+  # (files/mig-startup.sh) levanta un servicio systemd que responde 200 en la ruta y el puerto
+  # de la verificación de salud, sin instalar paquetes, e instala dnsutils si hay salida por el
+  # Cloud NAT del spoke. Corre en cada arranque y es idempotente.
+  # VERIFICAR-EN-APPLY: que la VM del MIG quede HEALTHY (gcloud compute instance-groups managed list-instances) y que dig exista tras el arranque.
+  mig_metadata = {
+    startup-script = templatefile("${path.module}/files/mig-startup.sh", {
+      http_port         = var.mig_http_port
+      health_check_path = var.mig_health_check_path
+    })
+  }
+}
+
 module "mig" {
   source   = "../../../../modules/compute-mig"
   for_each = var.enable_mig ? local.compute_regions : {}
@@ -76,6 +91,8 @@ module "mig" {
     port         = var.mig_http_port
     request_path = var.mig_health_check_path
   }
+  # Guion de arranque con el servidor de la verificación de salud (local.mig_metadata).
+  metadata = local.mig_metadata
   # Etiquetas seguras lb_backend e iap_ssh del spoke (reglas de firewall de su VPC).
   resource_manager_tags = local.mig_secure_tags
 
