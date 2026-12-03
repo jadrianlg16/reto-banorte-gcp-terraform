@@ -512,6 +512,7 @@ privada (ping, TCP y UDP 53) y que las Connectivity Tests hacia ella den `REACHA
 Dónde: `stages/2-networks/firewall.tf:42`, `stages/2-networks/dns.tf:12`,
 `stages/2-networks/onprem_dns.tf:18`; punto 7.
 Si falla: revisar la regla de DNS de la política de `onprem-sim` y los anuncios de BGP.
+Verificado el 2026-12-03 con dos Connectivity Tests de la VM del MIG de prod a la VM DNS (`gcloud network-management connectivity-tests create ... --protocol=UDP|TCP --destination-port=53`): `REACHABLE` en las dos, por túnel y gateway de VPN hasta "packet delivered to instance"; y con `dig @192.168.0.10 dns.<onprem_dns_domain>` desde esa VM por IAP: `NOERROR` con la IP de la VM. El camino de red y la regla `allow-spokes-dns-icmp` funcionan. La resolución por Cloud DNS (zona de peering → zona de reenvío del hub) se registra aparte.
 
 **37. Dos VPN y su preferencia (ADR 0022).**
 Qué: que on-premises reciba los anuncios de las dos VPN y prefiera la primaria (prioridad 100
@@ -1659,6 +1660,7 @@ condición: riesgo aceptado mientras la opción esté activa, porque el hub podr
 las VM de los entornos (§5). Ver también punto 100.
 Dónde: `stages/0-bootstrap/service_accounts.tf:242`.
 Si falla: como el punto 97.
+Verificado el 2026-12-03 con `apply.yml` (ejecución 47047810616): el apply del hub creó la VM DNS con `tf-net` después de aplicar `0-bootstrap` con `onprem_dns_vm = true` (el plan de `0-bootstrap` agregó solo este enlace).
 
 **129. VM DNS de `onprem-sim`.**
 Qué: con `onprem_dns_vm = true` (exige `simulate_onprem`): que la imagen `debian-12` traiga
@@ -1671,6 +1673,7 @@ Dónde: `stages/2-networks/onprem_dns.tf:18`; `stages/2-networks/dns.tf:12`;
 Si falla: sin indicación en el código. Revisar el arranque en la salida del puerto serie (punto
 130). Si falta un paso del orden, el apply del hub falla al crear la VM (falla cerrado, README
 de `stages/2-networks`).
+Verificado el 2026-12-03 con `gcloud compute instances get-serial-port-output` de la VM DNS: la imagen `debian-12` trae `python3` y `systemd`; el diario dice "Started onprem-dns.service" y "Zona onprem.<dominio> en <IP>:53 (UDP y TCP), 1 registros" (ejecución 47047810616).
 
 **130. Registros de la VM DNS.**
 Qué: que los registros del arranque lleguen a Cloud Logging. `onprem-sim` no tiene ruta a las
@@ -1678,6 +1681,7 @@ API de Google, así que quizá solo queden en la salida del puerto serie 1
 (`gcloud compute instances get-serial-port-output`).
 Dónde: `stages/2-networks/onprem_dns.tf:22`.
 Si falla: leer la salida del puerto serie 1 (lo sugiere el código).
+Verificado el 2026-12-03 con `gcloud compute instances get-serial-port-output`: los registros del arranque y del servicio `onprem-dns` están en la salida del puerto serie 1.
 
 **131. Cuentas de ejecución de `1-base` usables por `3-workloads`.**
 Qué: que `3-workloads` use en el apply siguiente las cuentas que creó `1-base` (nodos de GKE,
@@ -2117,6 +2121,7 @@ despliegue ha encendido el MIG (`enable_mig = false` en los tres entornos).
 Dónde: `stages/3-workloads/envs/*/compute.tf:57`; `stages/3-workloads/envs/*/files/mig-startup.sh`.
 Si falla: sin indicación en el código; la salida del guion queda en el diario de la VM
 (`sudo journalctl -u google-startup-scripts.service`, lo dice el guion).
+Verificado el 2026-12-03 con `gcloud compute instance-groups managed list-instances` (MIG de prod, 2 VM, ejecución 47047810616): las dos `HEALTHY`; por SSH con IAP, `which dig` da `/usr/bin/dig` y `curl http://127.0.0.1/healthz` da 200.
 
 ---
 
