@@ -258,6 +258,13 @@ variable "dr_environments" {
   }
 }
 
+variable "secrets_deletion_protection" {
+  description = "deletion_protection de los contenedores de Secret Manager (módulo secrets). true (por defecto): Terraform no los borra ni los reemplaza. Agregar un entorno a dr_environments después de su primer apply cambia las réplicas de sus secretos, y eso reemplaza el contenedor; el reemplazo exige un apply previo con false (runbook 04, prerrequisitos). Después se regresa a true."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "operations_alert_email" {
   description = "Correo (de preferencia una lista de grupo) del canal de operaciones: recibe las alertas de los entornos que crea 3-workloads (disponibilidad, SLO, recursos), además de los notification_emails de cada entorno. null (por defecto): sin canal de operaciones. Las alertas de auditoría van siempre a security_alert_email, nunca a este canal."
   type        = string

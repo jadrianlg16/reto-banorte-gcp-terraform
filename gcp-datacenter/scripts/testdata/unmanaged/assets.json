@@ -27,5 +27,9 @@
   {"name": "//compute.googleapis.com/projects/example-landing-zone/zones/us-central1-a/instances/manual-vm", "assetType": "compute.googleapis.com/Instance", "project": "projects/111111111111", "displayName": "manual-vm"},
   {"name": "//compute.googleapis.com/projects/example-landing-zone/global/networks/default", "assetType": "compute.googleapis.com/Network", "project": "projects/111111111111", "displayName": "default"},
   {"name": "//container.googleapis.com/projects/example-landing-zone/locations/us-central1/clusters/bnt-dev-app-gke/nodePools/manual", "assetType": "container.googleapis.com/NodePool", "project": "projects/111111111111", "displayName": "manual"},
-  {"name": "//storage.googleapis.com/manual-bucket", "assetType": "storage.googleapis.com/Bucket", "project": "projects/111111111111", "displayName": "manual-bucket"}
+  {"name": "//storage.googleapis.com/manual-bucket", "assetType": "storage.googleapis.com/Bucket", "project": "projects/111111111111", "displayName": "manual-bucket"},
+  {"name": "//compute.googleapis.com/projects/example-landing-zone/regions/us-central1/instanceGroups/bnt-dev-app-mig-usc1", "assetType": "compute.googleapis.com/InstanceGroup", "project": "projects/111111111111", "displayName": "bnt-dev-app-mig-usc1"},
+  {"name": "//compute.googleapis.com/projects/111111111111/zones/us-central1-a/instanceSettings/InstanceSettings", "assetType": "compute.googleapis.com/InstanceSettings", "project": "projects/111111111111", "displayName": "InstanceSettings"},
+  {"name": "//compute.googleapis.com/projects/example-landing-zone/zones/us-central1-b/instances/bnt-dev-net-test-vm", "assetType": "compute.googleapis.com/Instance", "project": "projects/111111111111", "displayName": "bnt-dev-net-test-vm"},
+  {"name": "//compute.googleapis.com/projects/example-landing-zone/zones/us-central1-b/disks/bnt-dev-net-test-vm", "assetType": "compute.googleapis.com/Disk", "project": "projects/111111111111", "displayName": "bnt-dev-net-test-vm"}
 ]

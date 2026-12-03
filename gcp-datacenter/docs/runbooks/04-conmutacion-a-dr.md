@@ -38,6 +38,13 @@ No conmutar ante:
   llaves de `us-east4` (`gke`, `compute`, `run`, `sql`, `backup`, `secrets`), la llave `storage`
   de la multirregión y la segunda réplica de sus secretos ([runbook 03](03-rotacion-de-llaves.md)).
   Sin eso, el plan de `3-workloads/envs/prod` con `enable_dr` falla por falta de llaves.
+- Si el entorno entra a `dr_environments` después de su primer apply, la réplica nueva de sus
+  secretos reemplaza cada contenedor (la replicación no se puede cambiar en sitio) y
+  `deletion_protection` lo impide: el apply de `1-base` falla con `cannot destroy secret manager
+  secret without setting deletion_protection=false`. Se hace en tres applies de `1-base`:
+  `secrets_deletion_protection = false` sin tocar `dr_environments`; luego `dr_environments` con el
+  entorno (el contenedor se recrea vacío: las versiones se vuelven a cargar, ADR 0015); luego
+  `secrets_deletion_protection = true`.
 - Lo que Terraform necesita durante la caída no depende de `us-central1` (ADR 0022): el bucket de
   estado y su llave están en la multirregión `US`/`us`; el hub tiene una segunda HA VPN en
   `us-east4` (`enable_vpn_dr = true` en el ejemplo); el balanceador interno es uno por región con

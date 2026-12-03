@@ -12,6 +12,10 @@
     {
       "mode": "managed", "type": "google_compute_subnetwork", "name": "this", "module": "module.spoke", "provider": "provider[\"registry.terraform.io/hashicorp/google\"]",
       "instances": [{"index_key": "app", "schema_version": 0, "attributes": {"id": "projects/example-landing-zone/regions/us-central1/subnetworks/bnt-dev-net-app-usc1", "name": "bnt-dev-net-app-usc1", "project": "example-landing-zone", "region": "us-central1", "self_link": "https://www.googleapis.com/compute/v1/projects/example-landing-zone/regions/us-central1/subnetworks/bnt-dev-net-app-usc1"}}]
+    },
+    {
+      "mode": "managed", "type": "google_compute_instance", "name": "test_vm", "provider": "provider[\"registry.terraform.io/hashicorp/google\"]",
+      "instances": [{"schema_version": 6, "attributes": {"id": "projects/example-landing-zone/zones/us-central1-b/instances/bnt-dev-net-test-vm", "name": "bnt-dev-net-test-vm", "project": "example-landing-zone", "zone": "us-central1-b", "self_link": "https://www.googleapis.com/compute/v1/projects/example-landing-zone/zones/us-central1-b/instances/bnt-dev-net-test-vm", "boot_disk": [{"auto_delete": true, "source": "https://www.googleapis.com/compute/v1/projects/example-landing-zone/zones/us-central1-b/disks/bnt-dev-net-test-vm"}]}}]
     }
   ],
   "check_results": null

@@ -113,6 +113,8 @@ module "secrets" {
     contains(var.dr_environments, each.key) ? { (var.dr_region) = module.kms["${each.key}/${var.dr_region}"].key_ids["secrets"] } : {},
   )
   labels = merge(local.labels_by_env[each.key], { app = "secrets" })
+  # Cambiar las réplicas reemplaza el contenedor: ver secrets_deletion_protection.
+  deletion_protection = var.secrets_deletion_protection
 
   # El agente de Secret Manager debe tener ya encrypter/decrypter sobre las llaves (lo da el
   # módulo kms con encrypter_decrypters); key_ids no depende de esas asignaciones.
