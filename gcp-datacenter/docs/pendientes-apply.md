@@ -2243,8 +2243,15 @@ cada MIG (`instance_group` o la ruta del MIG con `instanceGroups`) y el disco de
 `unmanaged-allowlist.txt` (quién lo crea y cuándo es HYPOTHESIS).
 Verificado el 2026-12-03 con `gcloud asset search-all-resources --scope=projects/<proyecto>` y
 los nueve estados del bucket, a mano con el script: 3 no administrados con el de `main`
-anterior, 0 con el del PR #20 (452 recursos). Falta una corrida de `drift.yml` en verde con el
-código integrado.
+anterior, 0 con el del PR #20 (452 recursos).
+Con GKE encendido, `drift.yml` 47087125439 (2026-12-03) marcó otros 8 que crea GKE para el
+endpoint privado del plano de control: dos subredes `gke-…-pe-subnet` y, en Service Directory,
+`goog-psc-default` con un servicio `gk3-…-pe` y su endpoint por clúster. Arreglo (PR #22): reglas
+acotadas en `unmanaged-allowlist.txt` (el sufijo `-pe-subnet` y el prefijo `gk3-` son HYPOTHESIS
+fuera de este listado).
+Verificado el 2026-12-03 con `drift.yml` 47092799901 (`main` en `d774785`, proyecto nuevo con DR
+activa y GKE en prod y DR): ocho raíces con `No changes` y `NO ADMINISTRADOS: 0` (1646 recursos
+en Cloud Asset, 307 administrados, 1182 hijos y 148 permitidos por regla).
 Dónde: `scripts/unmanaged-resources.py` (`build_managed`), `scripts/unmanaged-allowlist.txt`.
 
 ---

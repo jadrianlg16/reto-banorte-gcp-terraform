@@ -297,7 +297,7 @@ Los 8 medios quedan abiertos, sin clasificar en el ADR 0027:
 | Revisión (severidad) | Recurso | Qué falta |
 |---|---|---|
 | `compute_instance_block_project_wide_ssh_keys_disabled` (media) | Los seis nodos de GKE | Los metadatos de los nodos (`local.node_metadata` en `modules/gke/main.tf`) no llevan `block-project-ssh-keys`. Propuesta: agregarlo; cambia los metadatos del pool, así que GKE recrearía los nodos (HYPOTHESIS) |
-| `compute_subnet_flow_logs_enabled` (media) | Las subredes `gke-…-pe-subnet` de los dos clústeres | Las crea GKE para el endpoint privado del plano de control (salen también como no administradas en `drift.yml` 47087125439). Propuesta: declarar la subred en el módulo con flow logs |
+| `compute_subnet_flow_logs_enabled` (media) | Las subredes `gke-…-pe-subnet` de los dos clústeres | Las crea GKE para el endpoint privado del plano de control (salieron como no administradas en `drift.yml` 47087125439; desde el PR #22 las permite una regla). Propuesta: declarar la subred en el módulo con flow logs |
 
 ## 6. Cómo repetirlo
 
