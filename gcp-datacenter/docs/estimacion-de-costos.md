@@ -156,7 +156,7 @@ llaves en la §2.2.
     ubicaciones, HIPÓTESIS). Eso da 262,800 por entorno y 788,400 en los tres. El total queda
     bajo el millón gratuito, que ahora es uno solo para el proyecto.
   - **Managed Service for Prometheus.** Cobra 0.06 USD por millón de muestras. El repo no crea
-    recursos `PodMonitoring` y GKE solo envía métricas de sistema (`modules/gke/main.tf:127-131`),
+    recursos `PodMonitoring` y GKE solo envía métricas de sistema (`modules/gke/main.tf:136-140`),
     así que se toma 0.
   - **Secret Manager.** Hay 1 secreto por entorno. Su réplica primaria existe siempre, y la de
     `dr_region` solo en los entornos de `dr_environments` (por defecto prod). Son 1 + 1 + 2 = 4
@@ -200,20 +200,20 @@ En el hub (`stages/2-networks/terraform.tfvars.example`):
 |---|---|---|
 | GKE | Clúster regional (location = región) | `stages/3-workloads/envs/prod/compute.tf:13`, `modules/gke/main.tf:31` |
 | GKE: nodos | Pool `general`, e2-standard-4, mín. 1 y máx. 3 **por zona** | `stages/3-workloads/envs/prod/terraform.tfvars.example:43-49`, `stages/3-workloads/envs/prod/variables.tf:260` |
-| GKE: zonas | 3 (sin `node_locations`, el clúster regional usa tres zonas) | `modules/gke/main.tf:206`; [regional-clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters) |
+| GKE: zonas | 3 (sin `node_locations`, el clúster regional usa tres zonas) | `modules/gke/main.tf:227`; [regional-clusters](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters) |
 | GKE: disco de nodo | 100 GB pd-balanced | `stages/3-workloads/envs/prod/variables.tf:265-266` |
-| GKE: Binary Authorization | Aplicada en el clúster; una sola política en el proyecto (`1-base`) | `modules/gke/main.tf:88-90`, `stages/1-base/artifacts.tf:169` |
+| GKE: Binary Authorization | Aplicada en el clúster; una sola política en el proyecto (`1-base`) | `modules/gke/main.tf:97-99`, `stages/1-base/artifacts.tf:169` |
 | MIG | e2-standard-2; qa 1 a 3 VM, prod 2 a 6 VM; regional | `stages/3-workloads/envs/qa/terraform.tfvars.example:30-32`, `stages/3-workloads/envs/prod/terraform.tfvars.example:58-60`, `modules/compute-mig/main.tf:138` |
 | MIG: disco | 50 GB pd-balanced | `modules/compute-mig/variables.tf:201`, `:212` |
-| Cloud Run | 1 vCPU, 512 MiB, mín. 0 instancias, máx. 10 | `modules/cloud-run/variables.tf:162`, `:173`, `:184`; `stages/3-workloads/envs/prod/variables.tf:472-475` |
-| Cloud SQL | Edición ENTERPRISE, PostgreSQL 16, siempre se crea | `modules/cloud-sql/variables.tf:126`, `stages/3-workloads/envs/prod/data.tf:5` |
+| Cloud Run | 1 vCPU, 512 MiB, mín. 0 instancias, máx. 10 | `modules/cloud-run/variables.tf:162`, `:173`, `:184`; `stages/3-workloads/envs/prod/variables.tf:468-471` |
+| Cloud SQL | Edición ENTERPRISE, PostgreSQL 16, siempre se crea | `modules/cloud-sql/variables.tf:138`, `stages/3-workloads/envs/prod/data.tf:5` |
 | Cloud SQL: tipo | dev `db-custom-1-3840` (1 vCPU, 3.75 GiB); qa y prod `db-custom-2-7680` (2 vCPU, 7.5 GiB) | `stages/3-workloads/envs/dev/terraform.tfvars.example:35`, `…/qa/…:39`, `…/prod/…:67` |
 | Cloud SQL: HA | ZONAL fuera de prod, REGIONAL (HA) en prod | `modules/cloud-sql/main.tf:6` |
-| Cloud SQL: disco | 20 GB PD_SSD con crecimiento automático | `modules/cloud-sql/main.tf:78-80`, `modules/cloud-sql/variables.tf:267` |
-| Cloud SQL: réplica de DR | Con `enable_dr`, en `dr_region`, mismo tipo, disco y disponibilidad (REGIONAL en prod) | `modules/cloud-sql/main.tf:232`, `:246-250` |
+| Cloud SQL: disco | 20 GB PD_SSD con crecimiento automático | `modules/cloud-sql/main.tf:87-89`, `modules/cloud-sql/variables.tf:279` |
+| Cloud SQL: réplica de DR | Con `enable_dr`, en `dr_region`, mismo tipo, disco y disponibilidad (REGIONAL en prod) | `modules/cloud-sql/main.tf:241`, `:268-272` |
 | Memorystore | 5 GB; BASIC fuera de prod, STANDARD_HA en prod | `…/qa/terraform.tfvars.example:46`, `…/prod/terraform.tfvars.example:72`, `modules/memorystore/main.tf:5` |
 | Filestore | REGIONAL, 1024 GiB (prod) | `stages/3-workloads/envs/prod/terraform.tfvars.example:73-74` |
-| Cloud Storage: bucket de la app | STANDARD. Sin DR: regional. Con `enable_dr`: doble región `us-central1`+`us-east4` con turbo replication | `stages/3-workloads/envs/prod/data.tf:105`, `:115-119`, `modules/storage/variables.tf:113` |
+| Cloud Storage: bucket de la app | STANDARD. Sin DR: regional. Con `enable_dr`: doble región `us-central1`+`us-east4` con turbo replication | `stages/3-workloads/envs/prod/data.tf:107`, `:117-121`, `modules/storage/variables.tf:113` |
 | Cloud Storage: estado | Multirregión US | `stages/0-bootstrap/terraform.tfvars.example:27`, `stages/0-bootstrap/main.tf:202-206` |
 | Cloud Storage: logs de auditoría | `us-central1`, STANDARD, CMEK, retención de 365 días | `stages/1-base/main.tf:112-135`, `stages/1-base/terraform.tfvars.example:54`, `modules/log-export/variables.tf:83` |
 | HA VPN | 4 instancias de 2 túneles = **8 túneles**: hub primaria, onprem-sim primaria, hub de DR y onprem-sim de DR | `stages/2-networks/vpn.tf:109`, `:142`, `:196`, `:222`; 2 sesiones BGP por VPN (`stages/2-networks/vpn.tf:42-49`), un túnel por sesión (`modules/hybrid-connectivity/main.tf:63-64`) |
@@ -228,8 +228,8 @@ En el hub (`stages/2-networks/terraform.tfvars.example`):
 | Backup and DR | Bóveda en `dr_region` y plan diario de Cloud SQL (30 días) en cada entorno | `stages/3-workloads/envs/prod/operations.tf:41`, `:51`; `modules/backup-dr/main.tf:34-36` |
 | Backup for GKE | Solo con `enable_backup`, `enable_gke` y `enable_dr` (prod); plan en `dr_region`, todos los namespaces | `stages/3-workloads/envs/prod/operations.tf:35`, `modules/backup-dr/main.tf:101-105`, `:120-122` |
 | Cloud DNS | 19 zonas: 1 de reenvío en el hub + 6 por spoke; registro de consultas encendido | `stages/2-networks/dns.tf:22-31`, `stages/2-networks/envs/prod/dns.tf:58-92` |
-| Logging | Sink de proyecto con el filtro `logName:"cloudaudit.googleapis.com"` hacia el bucket de logs. Acceso a datos de 5 servicios en todo el proyecto. GKE con logs de sistema y de cargas. Flow logs: 0.5 en dev y qa, 1.0 en prod, hub y `onprem-sim`. NAT: solo errores | `stages/1-base/main.tf:43-49`, `:58-87`; `modules/log-export/main.tf:98`, `modules/log-export/variables.tf:148`; `modules/gke/main.tf:123-125`; `stages/2-networks/envs/prod/terraform.tfvars.example:38`; `modules/network-spoke/main.tf:230-232` |
-| Monitoring | Managed Prometheus en GKE; 1 uptime check cada 60 s por entorno; políticas de alerta por entorno | `modules/gke/main.tf:127-131`, `modules/observability/variables.tf:97`, `modules/observability/main.tf:129`, `:175`, `:225`, `:266`, `:335` |
+| Logging | Sink de proyecto con el filtro `logName:"cloudaudit.googleapis.com"` hacia el bucket de logs. Acceso a datos de 5 servicios en todo el proyecto. GKE con logs de sistema y de cargas. Flow logs: 0.5 en dev y qa, 1.0 en prod, hub y `onprem-sim`. NAT: solo errores | `stages/1-base/main.tf:43-49`, `:58-87`; `modules/log-export/main.tf:98`, `modules/log-export/variables.tf:148`; `modules/gke/main.tf:132-134`; `stages/2-networks/envs/prod/terraform.tfvars.example:38`; `modules/network-spoke/main.tf:230-232` |
+| Monitoring | Managed Prometheus en GKE; 1 uptime check cada 60 s por entorno; políticas de alerta por entorno | `modules/gke/main.tf:136-140`, `modules/observability/variables.tf:97`, `modules/observability/main.tf:129`, `:175`, `:225`, `:266`, `:335` |
 | SCC | Solo la notificación de hallazgos; la activación (Standard) es manual | `stages/1-base/main.tf:183-218` |
 | Política de firewall de red | Una por VPC, asociada a la VPC; se supone cobro por VM, como la jerárquica (§3) | `modules/firewall/main.tf:50`, `:56` |
 | VM DNS de onprem-sim (opcional) | e2-micro sin IP pública, disco de arranque de 10 GB pd-standard, en `<primary_region>-b`. Solo con `onprem_dns_vm = true` (por defecto false; exige `simulate_onprem`) en `0-bootstrap` y en el hub; los ejemplos lo dejan comentado | `stages/2-networks/onprem_dns.tf:43`, `:49`, `:60-61`; `stages/2-networks/variables.tf:358-367`; `stages/0-bootstrap/variables.tf:301-306` |
@@ -245,7 +245,7 @@ Las 37 llaves de Cloud KMS se reparten así (con los valores por defecto de `1-b
   - prod, 16: las mismas 9 más 6 en la región de DR (`gke`, `compute`, `run`, `sql`, `backup`,
     `secrets`) y `storage` en la multirregión `us`, porque está en `dr_environments`;
   - 9 + 9 + 16 = 34. La prueba `nombres_de_llave_de_la_salida` de
-    `stages/1-base/tests/1-base.tftest.hcl:332-347` fija las 9 llaves de dev y las 16 de prod;
+    `stages/1-base/tests/1-base.tftest.hcl:366-381` fija las 9 llaves de dev y las 16 de prod;
 - 2 comunes de `1-base` (`logs` y `pubsub`);
 - 1 del estado, en `0-bootstrap`.
 
@@ -449,7 +449,7 @@ para la prueba de resolución DNS.
 | **Total** | | **7.51** | | **7.51** |
 | **Por día** | 7.51 × 24 / 730 | **0.25** | igual | **0.25** |
 
-La política de firewall de onprem-sim es la de `stages/2-networks/firewall.tf:45`. Con la VM, los
+La política de firewall de onprem-sim es la de `stages/2-networks/firewall.tf:47`. Con la VM, los
 totales serían 2,456.01 – 3,576.99 (A), 627.44 – 672.69 (B) y 246.61 – 269.22 (solo dev).
 HIPÓTESIS: el nivel Always Free de Compute Engine incluye una e2-micro en algunas regiones de
 Estados Unidos, entre ellas `us-central1`, y podría dejar en 0 la VM y parte del disco. No se
@@ -466,7 +466,7 @@ Se aplican todas las etapas, con estos cambios sobre los valores de ejemplo:
 
   Cloud SQL se crea siempre (`stages/3-workloads/envs/prod/data.tf:5`). En prod sigue siendo
   REGIONAL porque el módulo lo impone (`modules/cloud-sql/main.tf:6`,
-  `modules/cloud-sql/variables.tf:154-157`).
+  `modules/cloud-sql/variables.tf:166-169`).
 - **`stages/2-networks/envs/prod`:** `enable_dr = false`, así que hay un solo Cloud NAT en prod.
 - **Hub:** `enable_vpn_dr = false`. Quedan los 4 túneles de la VPN primaria: no hay interruptor
   para quitarlos mientras `simulate_onprem = true`.
@@ -602,7 +602,7 @@ solo variables, están marcadas como tales: son propuestas, no cambios hechos.
   - El HA fuera de prod ya está apagado (ZONAL en dev y qa). En prod es obligatorio por diseño.
   - Bajar el tipo: qa con `db-custom-1-3840` cuesta 52.71 (−49.31); prod HA con
     `db-custom-1-3840`, 105.42 (−98.63).
-  - La réplica de DR hereda REGIONAL (`modules/cloud-sql/main.tf:248`). Como ZONAL costaría cerca
+  - La réplica de DR hereda REGIONAL (`modules/cloud-sql/main.tf:270`). Como ZONAL costaría cerca
     de la mitad (114.88\*, cambio de código).
 - **Llaves de `1-base`.**
   - Variante solo dev: `environments = ["dev"]` y `dr_environments = []` en `1-base`

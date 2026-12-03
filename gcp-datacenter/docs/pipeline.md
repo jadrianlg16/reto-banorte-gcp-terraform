@@ -653,7 +653,7 @@ Los ejemplos de dev, qa y prod traen `enable_cloud_run = true` (y qa y prod, `en
 con una imagen de ejemplo). Para la primera ejecución, en la llave de cada raíz de
 `3-workloads`: `enable_cloud_run = false` y `enable_mig = false`; en prod, además,
 `enable_internal_lb = false` (el balanceador interno exige un backend `mig` o `run`) y
-`enable_gke = false` mientras no exista el grupo `gke-security-groups@<dominio>`. Con todo el
+`enable_gke = false` (el grupo `gke-security-groups@<dominio>` es opcional desde el PR #18). Con todo el
 cómputo apagado la raíz sigue planeando: datos, observabilidad y respaldo, sin balanceadores
 (pruebas `primera_ejecucion_sin_computo` y `prod_primera_ejecucion_sin_computo` de
 `stages/3-workloads/envs/*/tests/`, con proveedores simulados). Después, el runbook

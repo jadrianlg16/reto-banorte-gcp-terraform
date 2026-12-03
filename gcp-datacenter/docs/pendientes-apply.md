@@ -40,7 +40,9 @@ Contenido:
    [3.11 Agregados por los arreglos de R2 (24 nov 2026)](#311-agregados-por-los-arreglos-de-r2-24-nov-2026),
    puntos 123 a 151; y
    [3.12 Agregados por la re-revisión de seguridad (24 nov 2026)](#312-agregados-por-la-re-revisión-de-seguridad-24-nov-2026),
-   puntos 152 a 159.
+   puntos 152 a 159; y
+   [3.13 Agregados por los arreglos del 3 dic 2026 (PR #18)](#313-agregados-por-los-arreglos-del-3-dic-2026-pr-18),
+   puntos 160 y 161.
 4. [Marcadores `VERIFICAR-EN-APPLY` del código](#4-marcadores-verificar-en-apply-del-código),
    por etapa y módulo.
 5. [Alcance no cubierto y limitaciones conocidas](#5-alcance-no-cubierto-y-limitaciones-conocidas).
@@ -63,6 +65,9 @@ grep -E '^\*\*[0-9]+\. ' docs/pendientes-apply.md | grep -c 'Resuelto en el cód
 grep -E '^\*\*[0-9]+\. ' docs/pendientes-apply.md \
   | grep -vc -e 'Obsoleto por el ADR 0029' -e 'Resuelto en el código'                   # 124 abiertos
 ```
+
+Revisado el 2026-12-03 sobre `2da03a1` (PR #18) con los mismos `grep`, después de agregar la
+§3.13: 151 puntos, 15 obsoletos, 10 resueltos en el código y 126 abiertos.
 
 Los marcadores del código se cuentan en la §4.
 
@@ -204,7 +209,7 @@ cuenta de cada raíz, el mismo plan, huella y aprobación que `apply.yml`, y ter
 huérfanos en el proyecto con Cloud Asset Inventory (`--scope=projects/<ID>`, por la etiqueta
 `env` o el prefijo `<prefix>-<env>-`; [`pipeline.md`](pipeline.md) §1.5). Lo que queda por
 comprobar en GCP está en los puntos 85, 86, 87, 89 y 118.
-Dónde: todas las raíces; marcadores de `modules/gke/main.tf:145`, `modules/backup-dr/main.tf:21`,
+Dónde: todas las raíces; marcadores de `modules/gke/main.tf:161`, `modules/backup-dr/main.tf:21`,
 `modules/network-spoke/main.tf:160`; `.github/workflows/destroy.yml`,
 `scripts/destroy-guard.sh`, `scripts/destroy-plan-check.py`, `scripts/destroy-orphans.py`.
 Si falla: cada diferencia perpetua se corrige en el módulo (no con `ignore_changes` a ciegas);
@@ -223,9 +228,9 @@ changed, 28 destroyed.`), pero la búsqueda de huérfanos encontró un respaldo 
 instancia conservó al borrarse (`retain_backups_on_delete = true`, punto 85). Borrado a mano el
 respaldo, el segundo intento siguió en rojo por la entrada que Cloud Asset no quita. El spoke
 (`incluir_red`) no se destruyó: punto 87.
-Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar: solo prod conserva
-respaldos al borrar la instancia, y `destroy-orphans.py` contrasta los respaldos de Cloud SQL con
-la API antes de llamarlos huérfanos (punto 85).
+Arreglo integrado a `main` con el PR #18 (`2da03a1`), sin aplicar: solo prod conserva respaldos
+al borrar la instancia, y `destroy-orphans.py` contrasta los respaldos de Cloud SQL con la API
+antes de llamarlos huérfanos (punto 85).
 
 **12. Protección de rama, comprobaciones obligatorias y revisores de `common` y `prod`.**
 Qué: que el plan de GitHub del equipo permita proteger `main` con las comprobaciones
@@ -269,9 +274,9 @@ roles `cloudsql.client`/`cloudsql.instanceUser` condicionados, y que se entre co
 IAM. Desde el 24 nov 2026 esos roles los da `1-base` a `workload`, `run` y `mig`, limitados a
 las instancias del entorno (punto 133); `3-workloads` pasa `grant_iam_login_roles = false` al
 módulo y `tf-wl-<env>` ya no tiene `projectIamAdmin`. Ver también punto 132.
-Dónde: `modules/cloud-sql/main.tf:10` y `:387` (la condición por instancia del módulo, que ya no
-se usa desde las raíces); `stages/1-base/runtime_accounts.tf:104`;
-`stages/3-workloads/envs/*/data.tf:34`.
+Dónde: `modules/cloud-sql/main.tf:19` y `:429` (la condición por instancia del módulo, que ya no
+se usa desde las raíces); `stages/1-base/runtime_accounts.tf:133`;
+`stages/3-workloads/envs/*/data.tf:36`.
 Si falla: separar las clases de `pgaudit.log` o quitar la condición de los roles (propuesta).
 Verificado en parte el 2026-12-02 con `apply.yml`: las tres instancias se crearon con las
 banderas del módulo, `cloudsql.iam_authentication` y `pgaudit.log` incluidas (dev en
@@ -361,10 +366,15 @@ Dónde: `modules/cloud-sql/main.tf` (recurso `replica`, sin `lifecycle`);
 Si falla: seguir el runbook [04](runbooks/04-conmutacion-a-dr.md) (apply con `-target` de
 cómputo y balanceadores durante el incidente) y diseñar la reconciliación en el primer
 simulacro.
-Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar: con `dr_active`
-la raíz de prod pasa `promote_replica = true` al módulo, que declara la instancia de DR como
+Arreglo integrado a `main` con el PR #18 (`2da03a1`), sin aplicar: con `dr_active` las tres
+raíces de `3-workloads` pasan `promote_replica = true` al módulo
+(`stages/3-workloads/envs/*/data.tf:20`), que declara la instancia de DR como
 `CLOUD_SQL_INSTANCE` sin `master_instance_name` (la forma de promover del proveedor) y con
-respaldos y PITR; runbook 04, paso 5, con el camino por el pipeline.
+respaldos y PITR; runbook 04, paso 5, con el camino por el pipeline. Marcadores:
+`modules/cloud-sql/main.tf:258` (después de promover con gcloud, el plan con
+`promote_replica = true` no reemplaza `replica["dr"]`, y sin la promoción previa el apply la
+promueve) y `:291` (qué respaldos y PITR deja la promoción, y que el módulo los ajuste en sitio
+sin reiniciar la instancia).
 
 **25. Imagen de Cloud Run en un registro regional. Resuelto en el código (21 nov 2026).**
 Era: el ejemplo de prod usaba `us-central1-docker.pkg.dev/...`; con la región primaria caída, el
@@ -424,7 +434,13 @@ Verificado el 2026-12-02 con `apply.yml` (46933340320, trabajo `1-base / apply`)
 del PR #10: `tf-base` creó la configuración de acceso a datos de `cloudsql.googleapis.com`
 (`audit_config/cloudsql.googleapis.com: Creation complete`) y las dos cuentas del 429 (`Apply
 complete! Resources: 85 added`). Que `tf-base` no pueda asignar otros roles sigue sin probarse.
-Arreglo construido en `fix/cuentas-en-tandas`, sin aplicar.
+Arreglo del 429 integrado a `main` con el PR #18 (`2da03a1`), sin aplicar: `1-base` crea las
+cuentas de ejecución en cinco tandas, una por uso, con `time_sleep` de 60 s antes de cada tanda
+después de la primera (proveedor `hashicorp/time`; `stages/1-base/runtime_accounts.tf:93-110`).
+Los bloques `moved` del final del archivo llevan a su tanda las cuentas que ya existen: se espera,
+sin un plan real todavía, que el siguiente plan de `1-base` las mueva sin crearlas ni
+destruirlas y solo agregue los cuatro `time_sleep`. Marcador: `runtime_accounts.tf:259` (que el
+primer apply en un proyecto nuevo cree las cuentas sin el 429, con el límite de ese proyecto).
 
 **29. Permisos heredados de la cuenta de la etapa de proyectos (HYPOTHESIS).** Obsoleto por el ADR 0029 (un solo proyecto).
 No hay jerarquía ni proyecto de red aparte de donde heredar: las cuentas de spoke tienen
@@ -488,6 +504,11 @@ spoke para `onprem_dns_domain` siga zona de peering → zona de reenvío del hub
 `onprem-sim` y que la respuesta vuelva a `35.199.192.0/19` por la ruta anunciada por BGP; y que
 la política de firewall de red de `onprem-sim` lo deje pasar. Desde el 24 nov 2026 la VM ya no se
 crea a mano: es código opcional del hub (`onprem_dns_vm = true`). Ver también puntos 129 y 130.
+Desde el PR #18 (`2da03a1`, sin aplicar), con `onprem_dns_vm` la política de `onprem-sim` deja
+entrar además DNS (TCP y UDP 53) e ICMP desde los /16 de `spoke_supernets`, los mismos que el
+hub anuncia por BGP (regla `allow-spokes-dns-icmp`, `stages/2-networks/firewall.tf:83`), y el
+marcador de `firewall.tf:42` pide también que una VM de un spoke llegue a la VM DNS por IP
+privada (ping, TCP y UDP 53) y que las Connectivity Tests hacia ella den `REACHABLE` (punto 50).
 Dónde: `stages/2-networks/firewall.tf:42`, `stages/2-networks/dns.tf:12`,
 `stages/2-networks/onprem_dns.tf:18`; punto 7.
 Si falla: revisar la regla de DNS de la política de `onprem-sim` y los anuncios de BGP.
@@ -579,7 +600,7 @@ Qué: con `backup_plan_managed = true` (`3-workloads` con `enable_backup`), que 
 asociar el plan un segundo plan no muestre cambios en `settings.backup_configuration`; y que la
 API acepte `log_retention_days` (`sql_log_retention_days`, 7 por defecto) y la recuperación a un
 punto en el tiempo cubra esos días.
-Dónde: `modules/cloud-sql/main.tf:103`, `modules/backup-dr/main.tf:64`.
+Dónde: `modules/cloud-sql/main.tf:112`, `modules/backup-dr/main.tf:64`.
 Si falla: el código indica agregar `ignore_changes` sobre ese bloque.
 
 **46. Enlace de Workload Identity (ADR 0012).**
@@ -593,7 +614,7 @@ Kubernetes anotada con `iam.gke.io/gcp-service-account`, obtenga la identidad de
 `gke_workload_ksa_name` ni `3-workloads` `gke_workload_namespace`; la HYPOTHESIS de leer
 `module.gke["primary"]` con la región primaria caída ya no aplica a esta raíz. Ver también
 puntos 135 y 158.
-Dónde: `stages/1-base/runtime_accounts.tf:282`; `stages/3-workloads/envs/*/service_accounts.tf:37`
+Dónde: `stages/1-base/runtime_accounts.tf:420`; `stages/3-workloads/envs/*/service_accounts.tf:37`
 (aviso `workload_identity_enlazada`).
 Si falla: sin indicación en el código; revisar el orden del punto 135.
 
@@ -638,7 +659,7 @@ Qué: el formato de `name` que devuelve Cloud Asset para cada tipo y que
 `scripts/unmanaged-allowlist.txt` cubra lo que crean GKE, los MIG y los servicios
 administrados. El trabajo está construido y probado con datos de ejemplo, pero no se ha corrido
 contra el proyecto real. Que el listado traiga el proyecto mismo es el punto 118.
-Dónde: [`pipeline.md`](pipeline.md) §1.3; `scripts/unmanaged-resources.py:54`;
+Dónde: [`pipeline.md`](pipeline.md) §1.3; `scripts/unmanaged-resources.py:61`;
 `scripts/unmanaged-allowlist.txt:11`.
 Si falla: agregar reglas con su motivo, nunca un tipo completo sin razón.
 Falló el 2026-12-02, antes de correr `drift.yml`: el trabajo reproducido a mano con la cuenta
@@ -698,6 +719,14 @@ Detalle (todo HYPOTHESIS salvo lo que dice "comprobado"):
   causa (por ejemplo, una de dirección interna desconocida), la prueba falla aunque la ruta
   exista. Si pasa: revisar la traza, seguir con `omitir_prueba_de_humo = true` y ajustar la
   lista de causas admitidas con un PR revisado por seguridad (`tests/e2e/` es suyo).
+- Desde el PR #18 (`2da03a1`) el destino depende de la salida `onprem_dns_vm` del hub
+  (`onpremChecks`, `tests/e2e/connectivity_test.go:585`). Con la VM DNS de `onprem-sim`, dos
+  pruebas a su IP en el puerto 53, `e2e-<id>-dev-dns-tcp` y `e2e-<id>-dev-dns-udp`, que exigen
+  `REACHABLE`: un descarte después del túnel ya no se acepta, y si es `FIREWALL_RULE` el error
+  nombra la regla. Las deja pasar `allow-spokes-dns-icmp` de `onprem-sim` (punto 36). Sin la VM
+  DNS (`onprem_dns_vm` en null), la prueba de antes a `TEST_E2E_ONPREM_IP` en TCP 22, que solo
+  exige la ruta. El caso con la VM no se ha corrido en GCP: el despliegue del 2026-12-02 tenía
+  `onprem_dns_vm = false`.
 - Un paso `VIEWER_PERMISSION_MISSING` falla la prueba. Con `roles/viewer` en el único proyecto
   se espera que no aparezca; si aparece, agregar el rol de lectura que nombre el paso
   (propuesta).
@@ -731,7 +760,7 @@ Verificado el 2026-12-02 con `apply.yml` (46941537473, trabajo `dev / prueba de 
 creó las Connectivity Tests, dev → Cloud SQL dio `REACHABLE` y dev → on-premises pasó con el
 túnel en la traza. En verde también en 46965091280 y 46971274044, con el balanceador encendido:
 con `lb_ip_address` distinto de null la prueba agrega Internet → balanceador
-(`tests/e2e/connectivity_test.go:257`). `roles/viewer` alcanzó para refrescar las ocho raíces:
+(`tests/e2e/connectivity_test.go:265`). `roles/viewer` alcanzó para refrescar las ocho raíces:
 sus `plan` pasaron en cada ejecución y en `drift.yml` (46974125950). Ningún paso
 `VIEWER_PERMISSION_MISSING` hizo fallar la prueba.
 
@@ -763,7 +792,7 @@ destroy service without setting deletion_protection=false and running `terraform
 (`grep`, 21 nov 2026). Ningún apply lo ha ejercido: las pruebas solo planean los dos pasos con
 proveedores simulados. `dr_teardown` solo se admite con `dr_active = true` (validación), así
 que no puede quedar encendido después de la vuelta.
-Dónde: `stages/3-workloads/envs/*/compute.tf:37` y `:110` (`teardown`),
+Dónde: `stages/3-workloads/envs/*/compute.tf:37` y `:127` (`teardown`),
 `modules/gke/main.tf:16`, `modules/cloud-run/main.tf:18`; sin marcador en el código.
 Si falla: sin indicación en el código; el clúster o el servicio de DR quedan en el estado y el
 plan sigue proponiendo destruirlos hasta que se resuelva.
@@ -953,7 +982,7 @@ en 0 nodos; que el encendido devuelva el mínimo y reactive el autoescalado con 
 `gke_step_minutes` alcancen para que termine la operación del primer paso (si no, los reintentos
 cubren unos 7.5 minutos más); y que el plan de `3-workloads` no tenga cambios en los pools ni en
 el clúster, ni con el pool en 0 ni después del encendido.
-Dónde: `modules/off-hours-shutdown/main.tf:101`, `modules/gke/main.tf:279`.
+Dónde: `modules/off-hours-shutdown/main.tf:101`, `modules/gke/main.tf:300`.
 Si falla: subir `gke_step_minutes` (variable del módulo, hoy fija en la raíz) o ajustar el
 `ignore_changes` del recurso `scheduled`.
 
@@ -976,7 +1005,7 @@ en roles personalizados de proyecto (HYPOTHESIS) y basten para `instances.patch`
 la cuenta `-sched` que crea en los entornos de `off_hours_environments`, en el proyecto y sin
 condición, así que la cuenta del apagado de dev también podría actuar sobre la instancia o los
 pools de otro entorno (§5). Ver también punto 134.
-Dónde: `stages/0-bootstrap/custom_roles.tf:92`; `stages/1-base/runtime_accounts.tf:165`.
+Dónde: `stages/0-bootstrap/custom_roles.tf:92`; `stages/1-base/runtime_accounts.tf:194`.
 Si falla: sin indicación en el código. Si un permiso no se admite en roles personalizados, se
 cambia por el rol predefinido más chico que lo tenga y se anota en el ADR.
 
@@ -991,7 +1020,7 @@ Qué: que con una instancia detenida a mano (`gcloud sql instances patch <instan
 --activation-policy=NEVER`) y `allow_scheduled_stop = false` el plan falle con el mensaje del
 módulo; y que con `allow_scheduled_stop = true` el plan no muestre cambios en
 `activation_policy`.
-Dónde: `modules/cloud-sql/main.tf:217`.
+Dónde: `modules/cloud-sql/main.tf:226`.
 Si falla: si el plan no falla, la deriva de `activation_policy` en prod deja de detectarse
 (ADR 0028, "Qué deja de detectarse"); revisar que `self.settings[0].activation_policy` lea el
 valor de la API.
@@ -1018,7 +1047,7 @@ repetir el apply.
 Qué: que `gcloud sql instances describe` de una instancia detenida dé
 `settings.activationPolicy = NEVER` y `state = RUNNABLE`, como dice la referencia de la API, y
 que `TestDevSmoke` falle con el mensaje de `sqlStoppedError` y no por otra causa.
-Dónde: `tests/e2e/connectivity_test.go:157` (`sqlStoppedError`); sin marcador.
+Dónde: `tests/e2e/connectivity_test.go:165` (`sqlStoppedError`); sin marcador.
 Si falla: ajustar la detección al campo que devuelva la API y su prueba
 `tests/e2e/sql_stopped_test.go`.
 
@@ -1065,7 +1094,7 @@ GitHub rechace por API un valor de `entorno` fuera de la lista (`gh workflow run
 `pedido de destrucción`). Que el listado traiga el proyecto mismo es el punto 118. Desde el
 24 nov 2026 (r2/pipeline) el script también reconoce los restos de GKE por la regla "contiene
 `<prefix>-<env>-`" y avisa de los que no puede atribuir: ver también puntos 140 y 141.
-Dónde: `.github/workflows/destroy.yml:219`, `scripts/destroy-orphans.py:76`,
+Dónde: `.github/workflows/destroy.yml:224`, `scripts/destroy-orphans.py:109`,
 `scripts/destroy-plan-check.py`; `_terraform-root.yml` con `destroy: true`.
 Si falla: un recurso que GCP deja a propósito y sale como huérfano: agregar la regla en
 `scripts/destroy-orphans.py` con su motivo y su fuente, y su caso en `scripts/selftest.sh`. Si el
@@ -1075,26 +1104,32 @@ Verificado en parte el 2026-12-02 con `destroy.yml` (46981969680): el flujo dest
 `3-workloads/envs/dev` (28 recursos) y los trabajos `plan -destroy` y `destroy` de la raíz
 pasaron; Cloud Asset trajo lo que `destroy-orphans.py` necesita para reconocer 46 recursos
 esperados. Los dos primeros listados (a los 0 y 5 min) dijeron "quedan recursos" sin decir cuáles
-(el flujo manda esa salida a `/dev/null`, `destroy.yml:228`); en el tercero, a los 11 min, solo
-quedaba una entrada. No se probó `entorno=prod` por API.
+(el flujo de entonces mandaba esa salida a `/dev/null`; desde el PR #18 cada intento la escribe en
+el registro, `destroy.yml:243`); en el tercero, a los 11 min, solo quedaba una entrada. No se
+probó `entorno=prod` por API.
 Falló el 2026-12-02 la salida con 0 del trabajo de huérfanos: `HUERFANO
 sqladmin.googleapis.com/BackupRun .../instances/bnt-dev-data-sql-usc1/backupRuns/<id> [RUNNING]`.
-No es un recurso que GCP deje por su cuenta: `modules/cloud-sql/main.tf:83` fija
-`retain_backups_on_delete = true` en todos los entornos, y `gcloud sql backups list` mostró el
+No es un recurso que GCP deje por su cuenta: el módulo de entonces (`modules/cloud-sql/main.tf:83`
+antes del PR #18) fijaba `retain_backups_on_delete = true` en todos los entornos, y
+`gcloud sql backups list` mostró el
 respaldo automático de dev con `INSTANCE_DELETION_TIME`. Se borró a mano con el sí del dueño
 (`gcloud sql backups delete`); la entrada `sqladmin.googleapis.com/Backup` de Cloud Asset se fue
 en menos de un minuto, la de `BackupRun` no (sin `updateTime`), y `gh run rerun --failed`
 (intento 2, de 01:37 a 01:48 UTC del 3 dic) siguió en rojo solo por ella.
-Propuestas no construidas: `retain_backups_on_delete = var.environment == "prod"` en el módulo
+Propuestas de ese día: `retain_backups_on_delete = var.environment == "prod"` en el módulo
 (dev y qa no conservarían respaldos al destruirse; necesita un `apply.yml` antes del destroy), y
 en `destroy-orphans.py` contrastar un `BackupRun` con `gcloud sql backups list` antes de llamarlo
 huérfano, con su caso en `selftest.sh`.
-Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar:
-`retain_backups_on_delete = var.environment == "prod"` en `modules/cloud-sql/main.tf`;
-`destroy-orphans.py --sql-backups` separa como "entrada atrasada" (sin hacer fallar) el `BackupRun`
-o `Backup` que la API de Cloud SQL ya no lista, y deja como huérfano el que sí lista o el que no
-pudo contrastar; `destroy.yml` pasa la lista de la API y escribe en el registro lo que quedaba en
-cada intento.
+Arreglo integrado a `main` con el PR #18 (`2da03a1`), sin aplicar:
+`retain_backups_on_delete = var.environment == "prod"` en `modules/cloud-sql/main.tf:15`;
+`destroy-orphans.py --sql-backups` separa como "entrada atrasada" (línea `ATRASADO`, sin hacer
+fallar) el `BackupRun` o `Backup` que la API de Cloud SQL ya no lista, y deja como huérfano el
+que sí lista o el que no pudo contrastar; `destroy.yml` pasa la lista de la API
+(`gcloud sql backups list`, `destroy.yml:237`) y escribe en el registro lo que quedaba en cada
+intento. Marcador nuevo: `modules/cloud-sql/main.tf:12` (el plan de qa muestra una actualización
+en sitio de `settings.retain_backups_on_delete` de `true` a `false`, sin reemplazo ni reinicio, y
+el de prod no muestra cambios). Dev se destruyó antes del arreglo: su próxima instancia nace con
+`false`.
 
 **86. Bóveda de Backup and DR en el destroy.**
 Qué: con `enable_backup = true` (ejemplos de dev y qa), la bóveda tiene retención forzada de 30
@@ -1139,7 +1174,7 @@ Qué: `module.storage` de `3-workloads` no pasa `force_destroy` (por defecto `fa
 bucket tiene objetos (también versiones no actuales), el destroy de `3-workloads` falla en él, y
 nadie del equipo puede vaciarlo (las personas tienen solo lectura). Se espera, sin verlo en GCP,
 que un entorno recién desplegado no tenga objetos (HYPOTHESIS).
-Dónde: `stages/3-workloads/envs/*/data.tf:107`; `modules/storage/variables.tf:201`;
+Dónde: `stages/3-workloads/envs/*/data.tf:109`; `modules/storage/variables.tf:201`;
 `destroy-plan-check.py` lo avisa.
 Si falla: propuesta no construida: `force_destroy = var.environment != "prod"` en la raíz (el
 módulo ya lo prohíbe en prod), aplicado antes del destroy.
@@ -1438,7 +1473,11 @@ solo sus series no se revisó.
 Qué: el nombre de una instancia borrada no se puede reutilizar de inmediato (HYPOTHESIS del
 código: hasta una semana); recrear un entorno después del destroy necesita otro
 `sql_instance_name`. Comprobar el plazo y el error. Reemplaza al punto 88.
-Dónde: `stages/3-workloads/envs/*/variables.tf:499`.
+Desde el PR #18 (`2da03a1`) la descripción de la variable dice lo contrario, con fuente: el
+nombre de una instancia borrada se puede reutilizar de inmediato (documentación de Cloud SQL,
+"Delete instances", consultada el 2026-12-03 según el código). Queda por ver al recrear dev con
+`sql_instance_name = "sql"`.
+Dónde: `stages/3-workloads/envs/*/variables.tf:495`.
 Si falla: cambiar `sql_instance_name` en `GCP_TFVARS_JSON` (por ejemplo `sql2`; lo dice el
 código).
 
@@ -1461,8 +1500,8 @@ Cloud Run y con los dominios (46965091280 y 46971274044).
 Qué: que `gcloud asset search-all-resources --scope=projects/<ID>` traiga el propio proyecto (si
 no, `unmanaged-resources.py` y `destroy-orphans.py` salen con 2 en cada corrida) y que la cuota
 de la API alcance con `tf-read`.
-Dónde: `.github/workflows/drift.yml:270`, `scripts/unmanaged-resources.py:54`,
-`.github/workflows/destroy.yml:219`.
+Dónde: `.github/workflows/drift.yml:270`, `scripts/unmanaged-resources.py:61`,
+`.github/workflows/destroy.yml:224`.
 Si falla: sin indicación en el código; ajustar la comprobación de los scripts al resultado de la
 API, con su caso en `scripts/selftest.sh` (propuesta).
 Verificado el 2026-12-02 con `drift.yml` (46974125950, trabajo `recursos no administrados
@@ -1630,7 +1669,7 @@ Qué: que `3-workloads` use en el apply siguiente las cuentas que creó `1-base`
 plantilla del MIG, Cloud Run, usuarios IAM de Cloud SQL y trabajos de Cloud Scheduler) sin
 errores de propagación, y que la postcondición de `remote_state.tf` las encuentre en
 `runtime_service_accounts`. Reemplaza al punto 114 (resuelto en el código).
-Dónde: `stages/1-base/runtime_accounts.tf:223`; `stages/3-workloads/envs/*/remote_state.tf:21`.
+Dónde: `stages/1-base/runtime_accounts.tf:256`; `stages/3-workloads/envs/*/remote_state.tf:21`.
 Si falla: sin indicación en el código; repetir el apply de `3-workloads` (propuesta). Si falla
 la postcondición, `applications` de `1-base` no incluye la aplicación (lo dice el mensaje).
 Verificado en parte el 2026-12-02 con `apply.yml`: la postcondición de `remote_state.tf` pasó en
@@ -1657,7 +1696,7 @@ Qué: que `cloudsql.client` y `cloudsql.instanceUser`, que `1-base` da a `worklo
 `resource.name.startsWith("projects/<proyecto>/instances/<prefix>-<env>-data-")`, dejen entrar
 con un token IAM a la instancia del entorno y nieguen la de otro entorno. El formato sale de la
 documentación de condiciones de Cloud SQL que cita el código. Ver también punto 14.
-Dónde: `stages/1-base/runtime_accounts.tf:104`.
+Dónde: `stages/1-base/runtime_accounts.tf:133`.
 Si falla: sin indicación en el código; corregir la expresión con el nombre que muestre el error
 (propuesta).
 
@@ -1667,7 +1706,7 @@ de los entornos de `off_hours_environments` (nunca prod), baste para las tres ll
 trabajos (`gcloud scheduler jobs run` de cada uno con respuesta 2xx). Desde la re-revisión
 (r2/seg2) la concesión va condicionada a la instancia y los clústeres del entorno: lo que esa
 condición deja y niega es el punto 157. Ver también puntos 70 y 73.
-Dónde: `stages/1-base/runtime_accounts.tf:165`.
+Dónde: `stages/1-base/runtime_accounts.tf:194`.
 Si falla: como el punto 73.
 
 **135. Enlace de Workload Identity después del primer clúster.**
@@ -1678,7 +1717,7 @@ clúster `<prefix>-<env>-<app>-gke` con una cuenta de Kubernetes anotada obtenga
 cuenta `workload` (el enlace es por clúster desde la re-revisión; lo que niega es el punto 158).
 Orden: apply de `3-workloads` con `enable_gke`, `gke_workload_identity_bindings = true` en
 `1-base` y apply de `1-base`. Ver también punto 46.
-Dónde: `stages/1-base/runtime_accounts.tf:282`; aviso `workload_identity_enlazada` en
+Dónde: `stages/1-base/runtime_accounts.tf:420`; aviso `workload_identity_enlazada` en
 `stages/3-workloads/envs/*/service_accounts.tf:37`.
 Si falla: dejar `gke_workload_identity_bindings = false` hasta el primer clúster (lo dice el
 código).
@@ -1692,7 +1731,7 @@ agente de GKE, con `tagHoldAdmin` sobre `lb_backend` (spoke) y `tagUser` de proy
 `TfNetworkTagManager` (`tagValues.setIamPolicy`). Ver también puntos 100 y 104 (resuelto en el
 código).
 Dónde: `stages/2-networks/envs/*/firewall.tf:136`; `stages/3-workloads/envs/*/main.tf:59`;
-`modules/gke/main.tf:242`.
+`modules/gke/main.tf:263`.
 Si falla: sin indicación en el código; dar el permiso que nombre el error sobre el valor, desde
 el spoke (propuesta). No dar `tagUser` de proyecto a `tf-wl-<env>`: trae
 `iam.serviceAccounts.deleteTagBinding`, que la denegación no puede negar (lo dice el código en
@@ -1738,7 +1777,7 @@ Qué: en el primer destroy de dev: qué trae Cloud Asset para discos, NEG y fire
 namespace en la descripción. Con eso `destroy-orphans.py` atribuye los restos al entorno; los
 que no puede atribuir los avisa sin fallar. Los formatos de los datos de prueba
 (`scripts/testdata/destroy/assets-gke.json`) son HYPOTHESIS. Ver también punto 85.
-Dónde: `scripts/destroy-orphans.py:77`.
+Dónde: `scripts/destroy-orphans.py:110`.
 Si falla: corregir la regla con el formato real y agregar su caso en `scripts/selftest.sh`
 (propuesta, como el punto 85).
 
@@ -1752,7 +1791,7 @@ dice que sin `--read-mask` se devuelven todos los campos salvo `versionedResourc
 `versionedResources`. La de `drift.yml` no cambia: `unmanaged-resources.py` no lee ese campo.
 Qué tipos de Cloud Asset traen la red en `versionedResources` sigue siendo HYPOTHESIS del
 código (punto 140).
-Dónde: `scripts/destroy-orphans.py:127` y `:204`; `.github/workflows/destroy.yml:224`;
+Dónde: `scripts/destroy-orphans.py:207` y `:284`; `.github/workflows/destroy.yml:229`;
 `.github/workflows/drift.yml:272`.
 Si falla: si `gcloud` rechaza la máscara, quitar el campo que nombre el error (los nombres salen
 de la lista de rutas válidas de la referencia de `gcloud`); sin `versionedResources`, la regla
@@ -1764,7 +1803,7 @@ Qué: que Cloud Asset nombre las imágenes
 la forma que cubre la regla de `unmanaged-allowlist.txt` (el archivo dice que el formato está
 sin comprobar en el proyecto real), y que un repositorio creado a mano siga saliendo como no
 administrado. Ver también punto 49.
-Dónde: `scripts/unmanaged-allowlist.txt:44` (regla); marcador en
+Dónde: `scripts/unmanaged-allowlist.txt:86` (regla); marcador en
 `scripts/unmanaged-allowlist.txt:11`.
 Si falla: corregir la regla con el nombre real, solo para la imagen y nunca para el repositorio
 (propuesta, como el punto 49).
@@ -1992,7 +2031,7 @@ Qué: que los tres trabajos del apagado (`instances.patch`, `nodePools.setAutosc
 `<prefix>-<env>-data-` y los clústeres `<prefix>-<env>-` de su entorno, y que un trabajo de dev
 contra la instancia de qa reciba 403. Que `nodePools.*` se evalúe con el nombre del clúster es
 HYPOTHESIS. Ver también puntos 73 y 134.
-Dónde: `stages/1-base/runtime_accounts.tf:122` (`local.off_hours_condition`) y `:165`.
+Dónde: `stages/1-base/runtime_accounts.tf:151` (`local.off_hours_condition`) y `:194`.
 Si falla: como el punto 73; corregir la expresión con el nombre que muestre el error, sin quitar
 la condición (propuesta).
 
@@ -2005,7 +2044,7 @@ de `workload`; y que un pod de otro clúster con el mismo namespace y la misma c
 Kubernetes reciba un rechazo. Cualquier pod del clúster puede actuar como `workload`: la
 documentación no tiene un identificador que combine clúster, namespace y cuenta (ADR 0029 §3).
 Ver también puntos 46 y 135.
-Dónde: `stages/1-base/runtime_accounts.tf:282`; `stages/3-workloads/envs/*/service_accounts.tf:37`
+Dónde: `stages/1-base/runtime_accounts.tf:420`; `stages/3-workloads/envs/*/service_accounts.tf:37`
 (aviso `workload_identity_enlazada`).
 Si falla: si IAM rechaza el `principalSet` de un clúster que todavía no existe, el apply de
 `1-base` falla (falla cerrado); propuesta no construida: enlazar solo los clústeres que ya
@@ -2024,6 +2063,45 @@ Dónde: `modules/backup-dr/main.tf:32`; `modules/backup-dr/README.md`, línea 29
 Si falla: sin indicación en el código. Si la API rechaza el valor, la bóveda no se crea: elegir
 otro valor de `access_restriction` antes de volver a aplicar, sabiendo que después ya no se
 puede cambiar (propuesta).
+
+## 3.13 Agregados por los arreglos del 3 dic 2026 (PR #18)
+
+El PR #18 (merge `2da03a1` en `main`) integró arreglos que ninguna ejecución ha aplicado todavía.
+Los cambios que tocan puntos existentes, con sus marcadores, están en ellos: 24 (réplica
+promovida con `dr_active`), 28 (cuentas en tandas), 36 y 50 (VM DNS desde los spokes y prueba de
+humo), 85 (respaldos solo en prod y contraste con la API de Cloud SQL) y 116 (nombre de la
+instancia, sin marcador). Estos dos son los marcadores nuevos que no tenían punto. Todo es
+HYPOTHESIS hasta su primera ejecución en GCP.
+
+**160. GKE sin Google Groups for RBAC.**
+Qué: desde el PR #18 `gke_authenticator_security_group` es opcional (antes, obligatorio con
+`enable_gke`) y el módulo omite `authenticator_groups_config` cuando es null. Verificar que el
+clúster se cree así en el proyecto sin organización y que el segundo plan no muestre cambios en
+él; que la API acepte `security_posture_config` con `mode = "BASIC"` y
+`vulnerability_mode = "VULNERABILITY_DISABLED"` (el código cita que el escaneo
+`VULNERABILITY_BASIC` estaba programado para apagarse el 31 de julio de 2025; qué haría la API
+con él es HYPOTHESIS);
+y que el pool por defecto, ahora con disco de 20 GB, se cree y se elimine sin error de cuota
+(con 100 GB por nodo ocuparía 300 de los 500 GB de `SSD_TOTAL_GB` de la región, según el código).
+GKE no se ha encendido en el proyecto (`enable_gke = false` en los tres entornos,
+[`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) §2.4).
+Dónde: `modules/gke/main.tf:83` y `:149`; `stages/3-workloads/envs/*/variables.tf:287`.
+Si falla: sin indicación en el código. Para activar Google Groups for RBAC después, en un
+proyecto con Google Workspace o Cloud Identity, el código cita
+`gcloud container clusters update --security-group` (página "Configure Google Groups for RBAC").
+
+**161. Guion de arranque del MIG.**
+Qué: con `enable_mig = true`, que cada VM del MIG quede `HEALTHY` en
+`gcloud compute instance-groups managed list-instances` y la autocuración no la recree. Según el
+código, la imagen (copia de Debian 12) no sirve HTTP y sin guion la verificación de salud falla
+siempre; desde el PR #18 el metadato `startup-script` (`files/mig-startup.sh`) levanta el
+servicio systemd `bnt-mig-health`, que responde 200 en `mig_health_check_path` y `mig_http_port`
+con el `python3` de la imagen. Verificar también que `dig` exista después del arranque: el guion
+instala `dnsutils` por el Cloud NAT del spoke y, sin salida a internet, sigue sin fallar. Ningún
+despliegue ha encendido el MIG (`enable_mig = false` en los tres entornos).
+Dónde: `stages/3-workloads/envs/*/compute.tf:57`; `stages/3-workloads/envs/*/files/mig-startup.sh`.
+Si falla: sin indicación en el código; la salida del guion queda en el diario de la VM
+(`sudo journalctl -u google-startup-scripts.service`, lo dice el guion).
 
 ---
 
@@ -2055,6 +2133,15 @@ tablas con el código: siguen 136 líneas en 53 archivos;
 tres marcadores se habían movido con los arreglos del despliegue (`artifacts.tf:178`,
 `observability/main.tf:232` y `:317`) y se corrigieron sus filas ("filas: 118 malas o sin fila:
 0"). Las filas con un resultado del despliegue lo dicen en "Qué verificar".
+
+Revisado el 2026-12-03 sobre `2da03a1` (PR #18) con los mismos `grep` y el script: 145 líneas en
+56 archivos (62 en módulos, 53 en etapas fuera de `envs/` y 30 en `envs/`), 125 marcadores
+distintos; las raíces de `3-workloads` tienen ahora 7 cada una. El PR movió 14 filas
+(`cloud-sql/main.tf`, `gke/main.tf` y `runtime_accounts.tf`), que se corrigieron, y agregó 9
+líneas con 7 marcadores nuevos, cada uno con su fila: `cloud-sql/main.tf:12`, `:258` y `:291`;
+`gke/main.tf:83` y `:149`; `runtime_accounts.tf:259`; y `compute.tf:57` en las tres raíces de
+`3-workloads`. También amplió el texto de `firewall.tf:42` del hub. Resultado: "filas: 125;
+malas: 0; marcadores sin fila: 0". Ninguna fila nueva está verificada.
 
 ### Etapa 0 (`stages/0-bootstrap`)
 
@@ -2104,11 +2191,12 @@ tres marcadores se habían movido con los arreglos del despliegue (`artifacts.tf
 | `main.tf:203` | Notificación de proyecto de SCC y permiso de publicación de la cuenta de SCC (puntos 2 y 23) | Ver punto 2 |
 | `providers.tf:4` | Todas las APIs aceptan el proyecto de cuota (punto 105) | Sin indicación |
 | `runtime_accounts.tf:64` | Usuarios IAM de Cloud SQL de `workload`, `run` y `mig` sin actAs (punto 132) | Ver punto 132 |
-| `runtime_accounts.tf:104` | Condición de Cloud SQL por instancias del entorno: entra al suyo, no al de otro entorno (punto 133) | Ver punto 133 |
-| `runtime_accounts.tf:122` | Condición del rol del apagado: los tres trabajos en 2xx sobre su entorno y 403 sobre otro (punto 157) | Ver punto 157 |
-| `runtime_accounts.tf:165` | El rol del apagado basta para las tres llamadas; concesión condicionada al entorno (puntos 73, 134 y 157) | Ver punto 73 |
-| `runtime_accounts.tf:223` | Cuentas de ejecución usables por `3-workloads` en el apply siguiente (punto 131) | Ver punto 131 |
-| `runtime_accounts.tf:282` | Enlace de Workload Identity por clúster: falla sin el pool y funciona después del primer clúster; un pod de otro clúster recibe un rechazo (puntos 46, 135 y 158) | `gke_workload_identity_bindings = false` hasta el primer clúster (lo dice el código) |
+| `runtime_accounts.tf:133` | Condición de Cloud SQL por instancias del entorno: entra al suyo, no al de otro entorno (punto 133) | Ver punto 133 |
+| `runtime_accounts.tf:151` | Condición del rol del apagado: los tres trabajos en 2xx sobre su entorno y 403 sobre otro (punto 157) | Ver punto 157 |
+| `runtime_accounts.tf:194` | El rol del apagado basta para las tres llamadas; concesión condicionada al entorno (puntos 73, 134 y 157) | Ver punto 73 |
+| `runtime_accounts.tf:256` | Cuentas de ejecución usables por `3-workloads` en el apply siguiente (punto 131) | Ver punto 131 |
+| `runtime_accounts.tf:259` | Con las cuentas en tandas y `time_sleep` (PR #18), el primer apply en un proyecto nuevo las crea sin el 429 de cuentas creadas por minuto (punto 28) | Ver punto 28 |
+| `runtime_accounts.tf:420` | Enlace de Workload Identity por clúster: falla sin el pool y funciona después del primer clúster; un pod de otro clúster recibe un rechazo (puntos 46, 135 y 158) | `gke_workload_identity_bindings = false` hasta el primer clúster (lo dice el código) |
 
 ### Etapa 2, hub (`stages/2-networks`)
 
@@ -2117,7 +2205,7 @@ tres marcadores se habían movido con los arreglos del despliegue (`artifacts.tf
 | `dns.tf:12` | Resolución de `onprem_dns_domain` desde un spoke con la VM DNS de `onprem-sim` (puntos 7, 36 y 129) | Ver punto 36 |
 | `dns.tf:43` | Registro de Cloud DNS en la VPC `onprem-sim` y detector `DNS_LOGGING_DISABLED` (punto 61) | Ver punto 61 |
 | `firewall.tf:22` | VPN, BGP y DNS entrante con la denegación de la política de la VPC hub (punto 112) | Regla `allow` desde `onprem_cidrs`, TCP y UDP 53 (lo dice el código) |
-| `firewall.tf:42` | La VM DNS de `onprem-sim` responde a un spoke y la respuesta vuelve por la ruta anunciada (puntos 36 y 129) | Ver punto 36 |
+| `firewall.tf:42` | La VM DNS de `onprem-sim` responde a un spoke y la respuesta vuelve por la ruta anunciada (puntos 36 y 129); desde el PR #18, con `onprem_dns_vm`, una VM de un spoke llega a la VM DNS por IP privada (ping, TCP y UDP 53) y las Connectivity Tests hacia ella dan `REACHABLE` (puntos 36 y 50) | Ver punto 36 |
 | `onprem_dns.tf:18` | VM DNS: `python3` y `systemd` en `debian-12`, servicio `onprem-dns` y `dig` desde un spoke (punto 129) | Ver punto 129 |
 | `onprem_dns.tf:22` | Registros del arranque en Cloud Logging o solo en el puerto serie (punto 130) | Leer el puerto serie 1 (lo sugiere el código) |
 | `vpn.tf:98` | Con `simulate_onprem = false`, el plan con `tf-read` falla por la denegación (punto 151) | Limitación conocida (§5) |
@@ -2135,6 +2223,7 @@ tres marcadores se habían movido con los arreglos del despliegue (`artifacts.tf
 
 | Archivo:línea | Qué verificar | Si falla |
 |---|---|---|
+| `compute.tf:57` (x3) | Con `enable_mig`, la VM del MIG queda `HEALTHY` (`gcloud compute instance-groups managed list-instances`) con el guion de arranque `files/mig-startup.sh`, y `dig` existe después del arranque (punto 161) | Ver punto 161 |
 | `load_balancing.tf:98` (x3) | Que el mismo grupo de instancias y el mismo NEG sin servidor sirvan a la vez al balanceador externo y al interno | Sin indicación |
 | `load_balancing.tf:193` (x3) | El certificado administrado se activa cuando los registros A de `domain_names` apuntan a `lb_ip_address`. Verificado el 2026-12-02 en dev y prod con nombres de sslip.io (`apply.yml` 46971274044 y `gcloud compute ssl-certificates list`): `ACTIVE` el de dev a las 15:20 y los dos hacia las 15:27, hora local; qa no tiene balanceador | Crear los registros en la zona pública (fuera del repositorio) |
 | `load_balancing.tf:234` (x3) | Registros de `internal_lb_dns_authorization_records_by_region` y certificado interno de DR `ACTIVE` sin balanceador (punto 54) | Ver punto 54 |
@@ -2158,13 +2247,16 @@ tres marcadores se habían movido con los arreglos del despliegue (`artifacts.tf
 | `backup-dr/main.tf:98` | Backup for GKE en otra región, complemento activo y permiso del agente de `gkebackup` sobre la llave | Sin indicación |
 | `cloud-run/main.tf:10` | Salida directa a la VPC con la red y la subred del spoke como `projects/<proyecto>/...` | Sin indicación |
 | `cloud-run/main.tf:35` | `invoker_iam_disabled` y `run.app` no alcanzable desde internet (punto 16). Verificado el 2026-12-02 en dev y prod (punto 16) | Ver punto 16 |
-| `cloud-sql/main.tf:10` | `pgaudit.log` con varias clases; la réplica acepta las mismas banderas | Ver punto 14 |
-| `cloud-sql/main.tf:103` | Segundo plan sin cambios en `backup_configuration` con el plan de Backup and DR asociado (punto 45) | `ignore_changes` sobre ese bloque (lo dice el código) |
-| `cloud-sql/main.tf:206` | Agente de Cloud SQL con permiso sobre `kms_key` (lo da `1-base`, punto 103) | Sin indicación |
-| `cloud-sql/main.tf:208` | Conexión de PSA de la red existente antes del create (punto 111) | Sin indicación |
-| `cloud-sql/main.tf:217` | Con la instancia detenida a mano y `allow_scheduled_stop = false`, el plan falla con el mensaje de la `postcondition`; con `true`, sin cambios en `activation_policy` (punto 75) | Ver punto 75 |
-| `cloud-sql/main.tf:351` | Réplica REGIONAL entre regiones con CMEK; retraso de replicación por debajo de 15 min | Si el retraso supera 15 min, el objetivo de RPO no se cumple (README del módulo) |
-| `cloud-sql/main.tf:387` | Roles condicionados por `resource.name` y entrada con token IAM, solo con `grant_iam_login_roles = true`: las raíces pasan `false` y los da `1-base` (puntos 14 y 133) | Ver punto 14 |
+| `cloud-sql/main.tf:12` | Solo prod conserva respaldos al borrar la instancia (PR #18): el plan de qa muestra una actualización en sitio de `settings.retain_backups_on_delete`, sin reemplazo ni reinicio, y el de prod no cambia (punto 85) | Ver punto 85 |
+| `cloud-sql/main.tf:19` | `pgaudit.log` con varias clases; la réplica acepta las mismas banderas | Ver punto 14 |
+| `cloud-sql/main.tf:112` | Segundo plan sin cambios en `backup_configuration` con el plan de Backup and DR asociado (punto 45) | `ignore_changes` sobre ese bloque (lo dice el código) |
+| `cloud-sql/main.tf:215` | Agente de Cloud SQL con permiso sobre `kms_key` (lo da `1-base`, punto 103) | Sin indicación |
+| `cloud-sql/main.tf:217` | Conexión de PSA de la red existente antes del create (punto 111) | Sin indicación |
+| `cloud-sql/main.tf:226` | Con la instancia detenida a mano y `allow_scheduled_stop = false`, el plan falla con el mensaje de la `postcondition`; con `true`, sin cambios en `activation_policy` (punto 75) | Ver punto 75 |
+| `cloud-sql/main.tf:258` | Con `promote_replica` (`dr_active`, PR #18): después de promover con gcloud el plan no reemplaza la réplica, y sin la promoción previa el apply la promueve (punto 24) | Ver punto 24 |
+| `cloud-sql/main.tf:291` | Respaldos y PITR que deja la promoción, ajustados en sitio sin reiniciar la instancia (punto 24) | Ver punto 24 |
+| `cloud-sql/main.tf:393` | Réplica REGIONAL entre regiones con CMEK; retraso de replicación por debajo de 15 min | Si el retraso supera 15 min, el objetivo de RPO no se cumple (README del módulo) |
+| `cloud-sql/main.tf:429` | Roles condicionados por `resource.name` y entrada con token IAM, solo con `grant_iam_login_roles = true`: las raíces pasan `false` y los da `1-base` (puntos 14 y 133) | Ver punto 14 |
 | `compute-mig/main.tf:72` | Etiquetas seguras de la plantilla en las instancias y reglas `lb_backend` aplicadas | Sin indicación |
 | `compute-mig/main.tf:164` | `max_surge_fixed` igual al número de zonas del MIG regional | Sin indicación |
 | `compute-mig/main.tf:208` | Con `business_hours`: política sin señal de CPU, 0 VM fuera del horario y `min_replicas` dentro (punto 72) | Ver punto 72 |
@@ -2173,9 +2265,11 @@ tres marcadores se habían movido con los arreglos del despliegue (`artifacts.tf
 | `firewall/main.tf:25` | Etiquetas seguras con padre proyecto sin organización y formato de `purpose_data` (punto 110) | Ver punto 110 |
 | `gke/main.tf:47` | Plano de control con Private Service Connect (punto 8) | Ver punto 8 |
 | `gke/main.tf:59` | Endpoint privado alcanzable desde la VPC del spoke y los rangos autorizados (el peering del plano de control no es transitivo) | Bastión en el spoke o endpoint por DNS (no construido, README del módulo) |
-| `gke/main.tf:145` | `node_config` del pool por defecto eliminado sin diferencias en el segundo plan | Ya se ignora en `lifecycle` |
-| `gke/main.tf:242` | Nodos con las etiquetas seguras del spoke: `tagUser` de proyecto del agente (0-bootstrap), `tagHoldAdmin` y `tagUser` sobre el valor (spoke) (puntos 136 y 137) | Ver punto 136 |
-| `gke/main.tf:279` | Con `scheduled_scaling`: plan sin cambios en los pools y el clúster después de un apagado y un encendido (punto 71) | Ver punto 71 |
+| `gke/main.tf:83` | Sin grupo (`authenticator_security_group = null`, PR #18), el clúster se crea sin `authenticator_groups_config` y el segundo plan no muestra cambios en él (punto 160) | Ver punto 160 |
+| `gke/main.tf:149` | La API acepta `security_posture_config` con `mode = BASIC` y `vulnerability_mode = VULNERABILITY_DISABLED` al crear el clúster (punto 160) | Ver punto 160 |
+| `gke/main.tf:161` | `node_config` del pool por defecto eliminado sin diferencias en el segundo plan | Ya se ignora en `lifecycle` |
+| `gke/main.tf:263` | Nodos con las etiquetas seguras del spoke: `tagUser` de proyecto del agente (0-bootstrap), `tagHoldAdmin` y `tagUser` sobre el valor (spoke) (puntos 136 y 137) | Ver punto 136 |
+| `gke/main.tf:300` | Con `scheduled_scaling`: plan sin cambios en los pools y el clúster después de un apagado y un encendido (punto 71) | Ver punto 71 |
 | `hybrid-connectivity/main.tf:143` | Interfaces y sesiones BGP de los attachments DEDICATED y PARTNER | Sin indicación |
 | `load-balancer/main.tf:187` | Certificado administrado ACTIVE cuando los registros A apuntan a la IP; puede tardar hasta 60 min. Verificado el 2026-12-02 (ver `load_balancing.tf:193`): unos 2 min (dev) y 9 min (prod) después del fin del apply 46971274044, a las 15:18 hora local | Crear los registros A |
 | `load-balancer/main.tf:357` | Certificado interno tras los registros de `dns_authorization_records`; una CA pública no emite para `*.internal` | Usar `certificate_manager_certificates` |
@@ -2211,23 +2305,28 @@ se están editando en esta misma revisión (`tests/README.md`) se citan sin lín
 los módulos que solo remiten al marcador de su `main.tf` (`audit-alerts`, `cloud-sql`, `dns`,
 `firewall`, `network-spoke`) no se listan: su punto es el de la fila del `.tf`. Tampoco las
 menciones del README de `gcp-datacenter/`, que citan sus puntos.
+Revisado el 2026-12-03 sobre `2da03a1` (PR #18): se corrigieron las líneas que el PR movió
+(`stages/2-networks/README.md`, `destroy.yml` y `destroy-orphans.py`; en este, la fila apuntaba
+desde antes una línea arriba de cada marcador) y la de `scripts/unmanaged-resources.py`, que
+decía 54 con el marcador en la 61 desde antes del PR. El PR no agregó marcadores fuera de los `.tf`: los del
+README de `cloud-sql` remiten a su `main.tf`, y el del runbook 04 al punto 24.
 
 | Archivo y línea | Qué verificar | Punto |
 |---|---|---|
 | `stages/0-bootstrap/README.md`, línea 150 | Valor de `job_workflow_ref` cuando `apply.yml` y `destroy.yml` llaman a `_terraform-root.yml` con ruta local | 156 |
 | `modules/backup-dr/README.md`, línea 29 | La bóveda con `WITHIN_PROJECT` en un proyecto sin organización | 159 |
-| `stages/2-networks/README.md`, línea 84 | La VPN y el reenvío DNS entrante con la denegación de la política del hub | 112 |
-| `stages/2-networks/README.md`, línea 92 | VM DNS de `onprem-sim`: `python3`, el servicio y `dig` desde un spoke | 129 |
-| `stages/2-networks/README.md`, línea 108, "Enrutamiento con dos VPN" | Regreso asimétrico entre las dos VPN | 38 |
-| `stages/2-networks/README.md`, línea 144 | `compute.securityAdmin` alcanza para las políticas de firewall de red globales | 100 |
+| `stages/2-networks/README.md`, línea 87 | La VPN y el reenvío DNS entrante con la denegación de la política del hub | 112 |
+| `stages/2-networks/README.md`, línea 95 | VM DNS de `onprem-sim`: `python3`, el servicio y `dig` desde un spoke | 129 |
+| `stages/2-networks/README.md`, línea 111, "Enrutamiento con dos VPN" | Regreso asimétrico entre las dos VPN | 38 |
+| `stages/2-networks/README.md`, línea 147 | `compute.securityAdmin` alcanza para las políticas de firewall de red globales | 100 |
 | `stages/2-networks/envs/*/README.md` (x3), línea 126 | Los roles del spoke alcanzan, en especial `servicenetworking.networksAdmin` y el rol de etiquetas sin organización | 100 y 136 |
 | `.github/workflows/_terraform-root.yml`, líneas 16 y 36 | `tf-read` refresca cada recurso; misma huella que el apply | 50 y 117 |
 | `.github/workflows/_terraform-root.yml`, línea 32 | `@refs/heads/main` y no un SHA en `job_workflow_ref` del trabajo `apply` | 156 |
 | `.github/workflows/drift.yml`, línea 270 | Cuota de `cloudasset` con `tf-read` y el proyecto mismo en el listado | 60 y 118 |
-| `.github/workflows/destroy.yml`, línea 219 (y la HYPOTHESIS de la línea 10) | Tiempo del índice de Cloud Asset y el proyecto mismo en el listado; destroy de la red días después | 85, 87 y 118 |
-| `scripts/unmanaged-resources.py`, línea 54 | Proyecto mismo en el listado, formato de `name` y lista de permitidos | 49 y 118 |
+| `.github/workflows/destroy.yml`, línea 224 (y la HYPOTHESIS de la línea 10) | Tiempo del índice de Cloud Asset y el proyecto mismo en el listado; destroy de la red días después | 85, 87 y 118 |
+| `scripts/unmanaged-resources.py`, línea 61 | Proyecto mismo en el listado, formato de `name` y lista de permitidos | 49 y 118 |
 | `scripts/unmanaged-allowlist.txt`, línea 11 | Reglas escritas con la documentación de Google, no con el proyecto real (también la de DockerImage) | 49 y 142 |
-| `scripts/destroy-orphans.py`, líneas 76 y 77 (y su mención en `scripts/selftest.sh`) | `labels`, `additionalAttributes.email` y el proyecto mismo en el listado; restos de GKE | 85 y 140 |
+| `scripts/destroy-orphans.py`, líneas 109 y 110 (y su mención en `scripts/selftest.sh`) | `labels`, `additionalAttributes.email` y el proyecto mismo en el listado; restos de GKE | 85 y 140 |
 | `tests/README.md`, cuatro marcadores | Cuotas de las pruebas en paralelo; patrón `*` y `:latest`; trazas de la VPN hacia `onprem-sim`; `cloudasset.assets.searchAllResources` de quien corre la prueba | 119, 120, 50 y 85 |
 | `tests/helpers/project.go`, línea 70 | Cuotas de las pruebas en paralelo | 119 |
 | `tests/helpers/env.go`, línea 60 | El patrón con `*` final admite `:latest` | 120 |

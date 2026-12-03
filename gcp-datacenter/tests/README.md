@@ -248,7 +248,7 @@ Compuerta `TEST_E2E=true`. Variables:
 | `TEST_E2E_IMPERSONATE` | `true`: las raíces 1 a 3 corren suplantando su cuenta de servicio (el operador necesita `iam.serviceAccountTokenCreator` sobre ellas) |
 | `TEST_E2E_ENFORCE_DURATION` | `true`: falla si 0 → 3 tarda más de 90 minutos (si no, solo lo registra) |
 | `TEST_E2E_CONNECTIVITY` | `false` omite las pruebas de conectividad |
-| `TEST_E2E_ONPREM_IP` | IP de destino en on-premises (por defecto `192.168.0.10`) |
+| `TEST_E2E_ONPREM_IP` | IP de destino en on-premises cuando el hub no tiene VM DNS (por defecto `192.168.0.10`). Con la VM DNS (`onprem_dns_vm` del hub distinta de null) no se usa: la prueba va a la IP de la VM |
 | `TEST_E2E_SKIP_DESTROY` | `true`: no destruye dev |
 | `TEST_E2E_DESTROY_NETWORK` | `true`: destruye también el spoke de dev (como `incluir_red` de `destroy.yml`) |
 | `TEST_E2E_RUN_ID` | ID de la corrida (etiqueta `e2e_run`); por defecto aleatorio |
@@ -315,8 +315,14 @@ Ya no hace falta `TERRATEST_ORG_ID`: el proyecto y su número salen de las salid
    en el proyecto único (el proyecto sale del `network_self_link` del spoke de dev):
    - dev → IP privada de Cloud SQL:5432: REACHABLE;
    - Internet → IP del balanceador de dev:443: REACHABLE;
-   - dev → on-premises simulado (192.168.0.10:22 en `onprem-sim`): ruta por la HA VPN (el
-     firewall puede descartar; lo exigido es la propagación de rutas, pendiente 6);
+   - dev → on-premises simulado, por la HA VPN del hub; el destino lo decide la salida
+     `onprem_dns_vm` del hub (`onpremChecks`):
+     - con la VM DNS de `onprem-sim`: dos pruebas a su IP en el puerto 53,
+       `e2e-<id>-dev-dns-tcp` y `e2e-<id>-dev-dns-udp`, que exigen REACHABLE (las deja pasar la
+       regla `allow-spokes-dns-icmp` del hub; si el firewall descarta el paquete, el error nombra
+       la regla);
+     - sin ella: `TEST_E2E_ONPREM_IP` (192.168.0.10:22 por defecto), ruta por la HA VPN (el
+       firewall puede descartar; lo exigido es la propagación de rutas, pendiente 6);
    - dev → prod (si se aplicó prod): UNREACHABLE (sin peering entre spokes, ADR 0003).
 
    Solo cuentan resultados definidos: UNDETERMINED, AMBIGUOUS, un paso `ABORT` o
@@ -328,7 +334,8 @@ Ya no hace falta `TERRATEST_ORG_ID`: el proyecto y su número salen de las salid
    evaluación (`evaluateConnectivity`) se prueba sin GCP con respuestas escritas a mano en
    `e2e/testdata/connectivity/`, solo con estados y campos de la referencia v1 de la API de
    Network Management (la prueba rechaza un estado o campo que no exista)
-   (`go test -run TestEvaluateConnectivity ./e2e/`). HIPÓTESIS: que la API devuelva esas trazas
+   (`go test -run TestEvaluateConnectivity ./e2e/`); la elección del destino on-premises, con
+   `go test -run TestEvaluateOnpremTarget ./e2e/`. HIPÓTESIS: que la API devuelva esas trazas
    para la VPN hacia `onprem-sim`; VERIFICAR-EN-APPLY. Un error al
    leer una salida o al describir la instancia de Cloud SQL falla la prueba; una salida en null
    por un recurso deshabilitado (balanceador sin backend, `simulate_onprem = false`) solo omite
@@ -367,10 +374,11 @@ nada:
 
 1. `terraform init` con `-backend-config=bucket=…` en `stages/2-networks`,
    `stages/2-networks/envs/dev` y `stages/3-workloads/envs/dev`, y lectura de sus salidas
-   (`onprem_sim_network_name` del hub; `network_self_link` y `subnets` del spoke;
-   `sql_instance_connection_name` y `lb_ip_address` de las cargas).
+   (`onprem_sim_network_name` y `onprem_dns_vm` del hub; `network_self_link` y `subnets` del
+   spoke; `sql_instance_connection_name` y `lb_ip_address` de las cargas).
 2. Las Connectivity Tests de dev de la prueba de extremo a extremo (dev → Cloud SQL, Internet →
-   balanceador de dev, dev → on-premises simulado), sin la de prod. Falla si no hay ninguna
+   balanceador de dev, dev → on-premises simulado: con la VM DNS, su IP en TCP y UDP 53 con
+   REACHABLE; sin ella, la ruta a `TEST_E2E_ONPREM_IP`), sin la de prod. Falla si no hay ninguna
    expresable o si alguna no da lo esperado.
 
 La corre `apply.yml` (trabajo `dev / prueba de humo`) después de aplicar dev y antes de qa, con
@@ -384,4 +392,5 @@ Local:
 TEST_SMOKE=true TEST_E2E_STATE_BUCKET=<bucket> go test -count=1 -v -timeout 25m -run '^TestDevSmoke$' ./e2e
 ```
 
-Estado: compilada; sin variables se omite (comprobado). Nunca ejecutada contra GCP.
+Estado: sin variables se omite (comprobado). En `apply.yml` pasó desde el 2026-12-02, sin la VM
+DNS (punto 50 de `docs/pendientes-apply.md`); el caso con la VM DNS no se ha corrido en GCP.
