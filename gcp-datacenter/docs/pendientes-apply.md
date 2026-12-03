@@ -223,6 +223,9 @@ changed, 28 destroyed.`), pero la búsqueda de huérfanos encontró un respaldo 
 instancia conservó al borrarse (`retain_backups_on_delete = true`, punto 85). Borrado a mano el
 respaldo, el segundo intento siguió en rojo por la entrada que Cloud Asset no quita. El spoke
 (`incluir_red`) no se destruyó: punto 87.
+Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar: solo prod conserva
+respaldos al borrar la instancia, y `destroy-orphans.py` contrasta los respaldos de Cloud SQL con
+la API antes de llamarlos huérfanos (punto 85).
 
 **12. Protección de rama, comprobaciones obligatorias y revisores de `common` y `prod`.**
 Qué: que el plan de GitHub del equipo permita proteger `main` con las comprobaciones
@@ -1081,6 +1084,12 @@ Propuestas no construidas: `retain_backups_on_delete = var.environment == "prod"
 (dev y qa no conservarían respaldos al destruirse; necesita un `apply.yml` antes del destroy), y
 en `destroy-orphans.py` contrastar un `BackupRun` con `gcloud sql backups list` antes de llamarlo
 huérfano, con su caso en `selftest.sh`.
+Arreglo construido en la rama `fix/destroy-sin-huerfanos` (PR-1), sin aplicar:
+`retain_backups_on_delete = var.environment == "prod"` en `modules/cloud-sql/main.tf`;
+`destroy-orphans.py --sql-backups` separa como "entrada atrasada" (sin hacer fallar) el `BackupRun`
+o `Backup` que la API de Cloud SQL ya no lista, y deja como huérfano el que sí lista o el que no
+pudo contrastar; `destroy.yml` pasa la lista de la API y escribe en el registro lo que quedaba en
+cada intento.
 
 **86. Bóveda de Backup and DR en el destroy.**
 Qué: con `enable_backup = true` (ejemplos de dev y qa), la bóveda tiene retención forzada de 30

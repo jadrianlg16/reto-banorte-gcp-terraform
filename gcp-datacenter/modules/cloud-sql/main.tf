@@ -5,6 +5,15 @@ locals {
   # En prod siempre REGIONAL (la validación de availability_type rechaza ZONAL en prod).
   availability_type = coalesce(var.availability_type, var.environment == "prod" ? "REGIONAL" : "ZONAL")
 
+  # Solo prod conserva sus respaldos al borrar la instancia. En dev y qa, Cloud SQL los borra con
+  # ella: un respaldo conservado es un huérfano del destroy de destroy.yml (pendientes 11 y 85).
+  # El cambio en una instancia que ya existe es una actualización en sitio: en google 6.50.0 el
+  # campo no lleva ForceNew y viaja en Instances.Update (resource_sql_database_instance.go).
+  # VERIFICAR-EN-APPLY: el plan de qa muestra "update in-place" solo con
+  # settings.retain_backups_on_delete de true a false, sin reemplazo y sin reinicio de la
+  # instancia; el de prod no muestra cambios.
+  retain_backups_on_delete = var.environment == "prod"
+
   # Banderas obligatorias (autenticación IAM y auditoría de PostgreSQL). Van como bloques fijos
   # en cada instancia; las adicionales con el mismo nombre se descartan para que no las reemplacen.
   # VERIFICAR-EN-APPLY: la API acepta pgaudit.log con varias clases separadas por coma
@@ -80,7 +89,7 @@ resource "google_sql_database_instance" "this" {
     disk_autoresize             = true
     disk_autoresize_limit       = var.disk_autoresize_limit_gb
     deletion_protection_enabled = var.deletion_protection
-    retain_backups_on_delete    = true
+    retain_backups_on_delete    = local.retain_backups_on_delete
     user_labels                 = var.labels
 
     # Encendida al crear. Terraform no la vuelve a imponer (lifecycle): con

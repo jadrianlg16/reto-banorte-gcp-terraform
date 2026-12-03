@@ -72,6 +72,11 @@ run "prod_cumple_exige" {
     condition     = google_sql_database_instance.this.settings[0].backup_configuration[0].point_in_time_recovery_enabled
     error_message = "PITR debe estar activo."
   }
+  # Solo prod conserva los respaldos al borrar la instancia (pendientes 11 y 85).
+  assert {
+    condition     = google_sql_database_instance.this.settings[0].retain_backups_on_delete == true
+    error_message = "En prod la instancia debe conservar sus respaldos al borrarse (retain_backups_on_delete = true)."
+  }
 
   # SSL obligatorio.
   assert {
@@ -217,6 +222,42 @@ run "dev_sin_dr" {
   assert {
     condition     = google_sql_database_instance.this.name == "bnt-dev-data-sql-usc1"
     error_message = "Nombre de dev incorrecto."
+  }
+  # Fuera de prod, Cloud SQL borra los respaldos con la instancia: el destroy de dev no deja
+  # respaldos huérfanos (pendientes 11 y 85).
+  assert {
+    condition     = google_sql_database_instance.this.settings[0].retain_backups_on_delete == false
+    error_message = "En dev la instancia no debe conservar respaldos al borrarse (retain_backups_on_delete = false)."
+  }
+}
+
+run "qa_no_conserva_respaldos_al_borrar" {
+  command = plan
+
+  variables {
+    environment = "qa"
+    enable_dr   = false
+    dr_region   = null
+    dr_kms_key  = null
+    labels = {
+      env         = "qa"
+      app         = "app"
+      owner       = "example-team"
+      cost_center = "example-cc"
+      managed_by  = "terraform"
+    }
+  }
+
+  assert {
+    condition     = google_sql_database_instance.this.settings[0].retain_backups_on_delete == false
+    error_message = "En qa la instancia no debe conservar respaldos al borrarse (retain_backups_on_delete = false)."
+  }
+  assert {
+    condition = (
+      google_sql_database_instance.this.settings[0].backup_configuration[0].enabled &&
+      google_sql_database_instance.this.settings[0].backup_configuration[0].point_in_time_recovery_enabled
+    )
+    error_message = "En qa los respaldos y PITR siguen encendidos mientras la instancia vive."
   }
 }
 

@@ -17,6 +17,11 @@ valores fijos o validaciones:
   mejorados), el plan define horario, retención y días de registros, y el módulo deja de declarar
   `backup_start_time`, `retained_backups` y `transaction_log_retention_days` para no pelear con
   él (VERIFICAR-EN-APPLY: sin diferencias en `backup_configuration` en el segundo plan).
+- `retain_backups_on_delete` sale del entorno: `true` solo en prod. En dev y qa, Cloud SQL borra
+  los respaldos junto con la instancia, para que el destroy de `destroy.yml` no deje respaldos
+  huérfanos (pendientes 11 y 85). En una instancia que ya existe el cambio es una actualización
+  en sitio: en el proveedor `google` 6.50.0 el campo no fuerza reemplazo (VERIFICAR-EN-APPLY:
+  el plan de qa lo muestra como `update in-place`).
 - La réplica no declara `replica_configuration`: `failover_target` no se admite en PostgreSQL y
   la promoción es manual.
 - `ssl_mode` validado: `TRUSTED_CLIENT_CERTIFICATE_REQUIRED` (por defecto, compatible con los

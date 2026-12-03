@@ -154,6 +154,23 @@ json.dump(a, open(sys.argv[2], "w", encoding="utf-8"))
 um --assets "$tmp/a-svc-sin-padre.json" --state "$u/servicios.state.json" >"$tmp/out-svc2.txt" 2>&1
 grep -q '^NO ADMINISTRADO run.googleapis.com/Revision projects/111111111111/locations/us-central1/revisions/bnt-dev-app-run-usc1-00001-abc' "$tmp/out-svc2.txt"
 check "unmanaged-resources: servicios: sin parentFullResourceName, la revisión del servicio administrado sale" 0 $?
+# Imagen de VM propia del MIG de prod (bnt-prod-app-base-v1, creada a mano a partir de Debian 12):
+# la permite su regla; otra imagen creada a mano, y una versión nueva de la misma familia, salen.
+"$PY" -c '
+import json, sys
+a = json.load(open(sys.argv[1], encoding="utf-8"))
+for n in ("bnt-prod-app-base-v1", "bnt-prod-app-base-v2", "imagen-manual"):
+    a.append({"name": "//compute.googleapis.com/projects/example-landing-zone/global/images/" + n,
+              "assetType": "compute.googleapis.com/Image", "project": "projects/111111111111",
+              "displayName": n, "state": "READY"})
+json.dump(a, open(sys.argv[2], "w", encoding="utf-8"))
+' "$u/assets.json" "$tmp/a-imagen-vm.json"
+um --assets "$tmp/a-imagen-vm.json" "${states[@]}" --state "$u/3-workloads-dev.show.json" >"$tmp/out-imgvm.txt" 2>&1
+grep '^NO ADMINISTRADO compute.googleapis.com/Image ' "$tmp/out-imgvm.txt" >"$tmp/got-imgvm.txt"
+[ "$(cat "$tmp/got-imgvm.txt")" = "NO ADMINISTRADO compute.googleapis.com/Image projects/111111111111/global/images/bnt-prod-app-base-v2
+NO ADMINISTRADO compute.googleapis.com/Image projects/111111111111/global/images/imagen-manual" ] &&
+  grep -q '^  permitidos por regla: 5$' "$tmp/out-imgvm.txt"
+check "unmanaged-resources: la imagen de VM bnt-prod-app-base-v1 se permite por regla; otra imagen y la v2 salen" 0 $?
 # drift.yml lista el proyecto (no una carpeta) y pasa su ID y su número al script.
 grep -qF -- '--scope="projects/${PROJECT_ID}"' "$WF/drift.yml" &&
   grep -qF -- '--project "${PROJECT_ID}" --project-number "${PROJECT_NUMBER}"' "$WF/drift.yml" &&
@@ -1274,6 +1291,47 @@ json.dump(keep, open(sys.argv[2], "w", encoding="utf-8"))
 do_ --assets "$tmp/a-solo-aviso.json" >"$tmp/do-aviso.txt" 2>&1
 [ $? = 0 ] && grep -q '^AVISO-GKE ' "$tmp/do-aviso.txt"
 check "destroy-orphans: solo avisos de GKE sin entorno sale con 0 (los lista)" 0 $?
+# Respaldos de Cloud SQL (pendiente 85): antes de llamar huérfano a un BackupRun o Backup de dev
+# se busca en la lista de la API (gcloud sql backups list --format=json). assets-respaldos-sql.json
+# tiene dos BackupRun de dev (la forma //cloudsql.googleapis.com/... y el estado RUNNING se vieron
+# en el proyecto real el 2026-12-03), un Backup con env=dev (Cloud Asset no trae etiquetas en los
+# Backup reales: la etiqueta solo sirve para probar la regla) y un BackupRun y un Backup de qa.
+# sql-backups-sin-dev.json solo trae el respaldo de qa; sql-backups-con-dev.json, además, el
+# respaldo conservado de dev (instanceDeletionTime) del BackupRun 1764700000000.
+sq=(--assets "$d/assets-respaldos-sql.json" --state "$u/1-base.state.json" --state "$d/3-workloads-dev-vacio.state.json")
+do_ "${sq[@]}" --sql-backups "$d/sql-backups-sin-dev.json" --summary "$tmp/orphans-sql.md" >"$tmp/do-sql1.txt" 2>&1
+[ $? = 0 ] && [ "$(grep -c '^HUERFANO ' "$tmp/do-sql1.txt")" = 0 ] &&
+  [ "$(grep -c '^ATRASADO ' "$tmp/do-sql1.txt")" = 3 ] &&
+  grep -q '^ATRASADO sqladmin.googleapis.com/BackupRun .*/bnt-dev-data-sql-usc1/backupRuns/1764697393000 ' "$tmp/do-sql1.txt" &&
+  grep -q '^ATRASADO sqladmin.googleapis.com/BackupRun .*/bnt-dev-data-sql-usc1/backupRuns/1764700000000 ' "$tmp/do-sql1.txt" &&
+  grep -q '^ATRASADO sqladmin.googleapis.com/Backup .*/backups/00000000-0000-4000-8000-0000000000d1 ' "$tmp/do-sql1.txt" &&
+  ! grep -q 'bnt-qa-\|0000000000a1' "$tmp/do-sql1.txt" &&
+  grep -q 'Entradas atrasadas del índice' "$tmp/orphans-sql.md" && grep -q 'entradas atrasadas del índice 3' "$tmp/orphans-sql.md"
+check "destroy-orphans: respaldos de dev que la API ya no lista son entradas atrasadas (3), no huérfanos: sale con 0" 0 $?
+do_ "${sq[@]}" --sql-backups "$d/sql-backups-con-dev.json" >"$tmp/do-sql2.txt" 2>&1
+[ $? = 1 ] && [ "$(grep '^HUERFANO ' "$tmp/do-sql2.txt")" = \
+  "HUERFANO sqladmin.googleapis.com/BackupRun //cloudsql.googleapis.com/projects/example-landing-zone/instances/bnt-dev-data-sql-usc1/backupRuns/1764700000000 [RUNNING] (la API de Cloud SQL lo lista: el respaldo existe)" ] &&
+  [ "$(grep -c '^ATRASADO ' "$tmp/do-sql2.txt")" = 2 ]
+check "destroy-orphans: el respaldo conservado de dev que la API sí lista es huérfano (1) y los otros dos, atrasados" 0 $?
+# La API que falla (archivo que no existe: destroy.yml lo borra si gcloud falla), salida que no
+# es JSON, lista de otro proyecto, un elemento sin name o sin --sql-backups: no hay contra qué
+# comparar y los tres respaldos de dev se quedan como huérfanos (resultado conservador).
+printf 'ERROR: (gcloud.sql.backups.list) PERMISSION_DENIED\n' >"$tmp/sqlb-no-json.txt"
+sed 's#projects/example-landing-zone/backups/#projects/otro-proyecto-x/backups/#' "$d/sql-backups-sin-dev.json" >"$tmp/sqlb-otro.json"
+printf '[{"instance": "bnt-qa-data-sql-usc1"}]' >"$tmp/sqlb-sin-name.json"
+printf '{}' >"$tmp/sqlb-objeto-vacio.json"
+for f in "$tmp/no-existe.json" "$tmp/sqlb-no-json.txt" "$tmp/sqlb-otro.json" "$tmp/sqlb-sin-name.json" "$tmp/sqlb-objeto-vacio.json"; do
+  do_ "${sq[@]}" --sql-backups "$f" >"$tmp/do-sql3.txt" 2>&1
+  rc=$?
+  [ "$rc" = 1 ] && [ "$(grep -c '^HUERFANO sqladmin.googleapis.com/.* (sin contrastar con la API de Cloud SQL: ' "$tmp/do-sql3.txt")" = 3 ] &&
+    [ "$(grep -c '^ATRASADO ' "$tmp/do-sql3.txt")" = 0 ] && grep -q 'resultado conservador' "$tmp/do-sql3.txt"
+  check "destroy-orphans: con la API que falla ($(basename "$f")) los respaldos de dev siguen huérfanos (conservador)" 0 $?
+done
+do_ "${sq[@]}" >"$tmp/do-sql4.txt" 2>&1
+[ $? = 1 ] && [ "$(grep -c '^HUERFANO .*no se pasó --sql-backups' "$tmp/do-sql4.txt")" = 3 ]
+check "destroy-orphans: sin --sql-backups los respaldos de dev son huérfanos, como antes" 0 $?
+do_ "${sq[@]}" --sql-backups "$d/sql-backups-sin-dev.json" --report-only >/dev/null 2>&1
+check "destroy-orphans: --report-only con solo entradas atrasadas sale con 0" 0 $?
 # La regla que bloquea (destroy-plan-check.py) sigue estricta: un nombre que contiene
 # bnt-dev- sin empezar con él (gke-bnt-dev-*) se detiene; con bnt-dev- al inicio pasa.
 for n in gke-bnt-dev-app-gke-1a2b3c4d-all bnt-dev-net-fw-extra; do
@@ -1333,6 +1391,11 @@ for name, need, stage in (("workloads", "gate", "3-workloads"), ("networks", "wo
                   "--project-number \"${PROJECT_NUMBER}\"", "--env \"${ENV_NAME}\"", "--prefix \"${PREFIX}\""):
             if w not in body:
                 bad.append("orphans sin %s" % w)
+        # La API viva de Cloud SQL llega al script y cada intento deja su lista en el registro.
+        if "gcloud sql backups list --project=\"${PROJECT_ID}\" --format=json" not in body or "--sql-backups" not in body:
+            bad.append("orphans no contrasta los respaldos de Cloud SQL con gcloud sql backups list")
+        if re.search(r"destroy-orphans\.py[^\n]*/dev/null", body):
+            bad.append("orphans manda a /dev/null la lista de un intento")
 for u in re.findall(r"uses: (\S+)", wf):
     if not u.startswith("./") and not re.search(r"@[0-9a-f]{40}$", u):
         bad.append("acción sin SHA completo: %s" % u)
