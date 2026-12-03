@@ -190,7 +190,7 @@ Mutelist:
         # compute_instance_encryption_with_csek_enabled (ADR 0027 fila 4.7) y
         # compute_instance_confidential_computing_enabled (fila 4.11), cada una con
         # Regions ['^us-central1$'] y Resources ['^bnt-common-net-dns-usc1$',
-        # '^bnt-prod-app-mig-usc1-[a-z0-9]{4}$'] (§5.1 y §5.2).
+        # '^bnt-prod-app-mig-usc1-[a-z0-9]{4}$'] (§5.1 y §5.2). Con DR y GKE, §5.4.
         # Las tres revisiones de métricas (§4.1), cada una con Regions ['^global$'] y
         # Resources ['^<ID>$']:
         # logging_log_metric_filter_and_alert_for_project_ownership_changes_enabled,
@@ -264,6 +264,40 @@ hallazgo crítico; los 14 altos son desviaciones aceptadas del ADR 0027 (filas 1
 4.7), que el cliente tiene que aceptar (ADR 0027, "Tipo"). Las 13 filas MANUAL son
 recomendaciones sin revisión automática en Prowler; el mapa
 ([`cumplimiento-cis.md`](cumplimiento-cis.md) §3, columna "3.0") dice cómo se aborda cada una.
+
+### 5.4 Proyecto nuevo, con DR y GKE (escaneos 5 a 7)
+
+El 2026-12-03, en el proyecto creado desde cero para la corrida de 90 minutos, después del
+simulacro de DR (`dr_active = true` en prod) y de encender GKE en prod (`apply.yml` 47083422965:
+clúster primario en `us-central1` y de DR en `us-east4`). La mutelist es la misma de §5 con el ID
+y el nombre visible del proyecto nuevo: Prowler compara las revisiones de proyecto con el nombre
+visible, no con el ID.
+
+- **Escaneo 5**, con la mutelist de §5: 365 hallazgos, 317 PASS y 48 FAIL, de los que 23
+  silenciados. Sin silenciar: 0 críticos, 8 altos y 17 medios, todos de recursos nuevos.
+- **Clasificación de los 25.** 17 entran en desviaciones ya aceptadas. Los 16 de cifrado y de
+  Confidential Computing son de las dos VM del MIG de DR (`bnt-prod-app-mig-use4`) y de los seis
+  nodos de GKE (tres por clúster): `gcloud compute instances describe` de una VM del MIG de DR y
+  de un nodo de cada clúster da en el disco `diskEncryptionKey.kmsKeyName` con la llave
+  `bnt-prod-sec-compute` o `bnt-prod-sec-gke` del llavero de su región, y tipo `e2-standard-2`.
+  Es la misma desviación de las filas 4.7 (8 altos) y 4.11 (8 medios), que ya nombran el MIG y
+  GKE. La subred `bnt-prod-net-proxy-use4` es proxy-only (`REGIONAL_MANAGED_PROXY`, §4.2). Los
+  otros 8 quedan abiertos (tabla de abajo).
+- **Mutelist ampliada**: `^us-east4$` en esas tres revisiones; en las de VM,
+  `^bnt-prod-app-mig-(usc1|use4)-[a-z0-9]{4}$` y
+  `^gke-bnt-prod-app-gke-bnt-prod-app-np--[0-9a-f]{8}-[a-z0-9]{4}$` (GKE recorta el nombre del
+  clúster, así que los nodos de los dos clústeres tienen el mismo prefijo); en la de flow logs,
+  `^bnt-prod-net-proxy-use4$`.
+- **Escaneo 6** con esa mutelist y **escaneo 7**, el mismo comando en cámara: 365 hallazgos,
+  317 PASS, 48 FAIL, 40 silenciados (22 altos y 18 medios), ningún PASS silenciado. **Sin
+  silenciar: 0 críticos, 0 altos y 8 medios.** Prowler sale con código 3 por esos 8.
+
+Los 8 medios quedan abiertos, sin clasificar en el ADR 0027:
+
+| Revisión (severidad) | Recurso | Qué falta |
+|---|---|---|
+| `compute_instance_block_project_wide_ssh_keys_disabled` (media) | Los seis nodos de GKE | Los metadatos de los nodos (`local.node_metadata` en `modules/gke/main.tf`) no llevan `block-project-ssh-keys`. Propuesta: agregarlo; cambia los metadatos del pool, así que GKE recrearía los nodos (HYPOTHESIS) |
+| `compute_subnet_flow_logs_enabled` (media) | Las subredes `gke-…-pe-subnet` de los dos clústeres | Las crea GKE para el endpoint privado del plano de control (salen también como no administradas en `drift.yml` 47087125439). Propuesta: declarar la subred en el módulo con flow logs |
 
 ## 6. Cómo repetirlo
 
