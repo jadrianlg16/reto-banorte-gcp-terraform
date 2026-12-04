@@ -1,11 +1,24 @@
 # Diagrama 1: vista general, gobierno y acceso
 
 Todo vive en un solo proyecto de Google Cloud ([ADR 0029](../adr/0029-un-solo-proyecto.md)).
-Este diagrama muestra quién crea qué, cómo entra el pipeline y qué separa a los entornos. Es el
-diseño; el 2026-12-02 se aplicó en el proyecto real sin organización, con la política de
-denegación apagada (nodo marcado abajo) y el escenario B
-([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)). El PNG sigue dibujando el
-diseño completo.
+Este diagrama muestra quién crea qué, cómo entra el pipeline y qué separa a los entornos. El PNG
+dibuja el diseño completo. Estado al 2026-12-03, en proyectos sin organización y en prueba
+gratuita ([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md), DPG):
+
+- **Desplegado y verificado.** En un proyecto nuevo y vacío, `0-bootstrap` a mano y una sola
+  ejecución de `apply.yml` (1-base, hub, dev, qa y prod, con las pruebas de humo) en verde a la
+  primera: 53:23 desde el primer comando (DPG §4.1). `drift.yml`, con la DR y GKE encendidos:
+  las ocho raíces sin cambios y 0 recursos no administrados (DPG §4.1). En el proyecto del 2 dic,
+  cada `apply` tomó la cuenta de su raíz por `attribute.deploy`, y los `plan` y `drift.yml`,
+  `tf-read` (DPG §4.2).
+- **Por entorno.** dev y prod con balanceador, Cloud Armor y Cloud Run, HTTPS 200 (DPG §4.1); qa
+  sin balanceador ni Cloud Run, porque la cuota de reglas con expresión de Cloud Armor alcanza
+  para dos entornos (DPG §1.2 y §2.4). prod con MIG, GKE sin carga, réplica de Cloud SQL en
+  us-east4 y la DR activa desde el simulacro del 3 dic (DPG §4.2;
+  [runbook 04](../runbooks/04-conmutacion-a-dr.md)).
+- **Sigue siendo diseño.** Solo con organización: la política de denegación y su etiqueta (nodo
+  marcado abajo), las políticas de organización y VPC-SC (DPG §1.3). Apagados por costo:
+  Memorystore, Filestore, el balanceador interno, Backup and DR y el apagado de noche (DPG §2.4).
 
 ![Vista general: un proyecto, tres entornos y un pipeline](img/01-vista-general.png)
 

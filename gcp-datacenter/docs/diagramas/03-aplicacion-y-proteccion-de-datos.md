@@ -1,11 +1,24 @@
 # Diagrama 3: aplicación y protección de datos
 
 Camino de una solicitud hasta los datos de prod y los controles que encuentra. dev y qa tienen
-la misma forma con menos piezas encendidas y sin DR. Es el diseño. El 2026-12-02 se aplicó en el
-proyecto real el escenario B: balanceador externo con Cloud Armor y Cloud Run en dev y prod,
-Cloud SQL en los tres entornos y sin GKE, MIG, Filestore, Memorystore, Backup and DR ni DR
-([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)). El PNG sigue dibujando el
-diseño completo de prod.
+la misma forma con menos piezas encendidas y sin DR. El PNG dibuja el diseño completo de prod.
+Estado al 2026-12-03 ([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md), DPG):
+
+- **Desplegado y verificado.** Balanceador externo con Cloud Armor y Cloud Run en dev y prod:
+  certificados `ACTIVE`, HTTPS 200 y HTTP con 301 a HTTPS; la URL `run.app` da 404 (DPG §4.2).
+  Cloud SQL en los tres entornos, prod `REGIONAL` (proyecto del 2 dic, DPG §4.2). En el proyecto
+  nuevo, en prod: el MIG `bnt-prod-app-mig-usc1` con 2 VM, autoescalado y autocuración, y el
+  backend `mig` del balanceador con 2 VM `HEALTHY`; la imagen es una copia de Debian 12 sin
+  endurecimiento propio (DPG §4.2). Los clústeres de GKE de prod y de DR, `RUNNING` y sin carga
+  (DPG §4.2, pendiente 161). Simulacro de DR del 3 dic, sin GKE y sin la vuelta: retraso de
+  réplica 0 s, promoción en 46 s, `apply.yml` con `dr_active` en 12:06 y RTO 18:01
+  ([runbook 04](../runbooks/04-conmutacion-a-dr.md)).
+- **Sin probar.** Que Cloud Armor bloquee una petición OWASP (DPG §4.2), el enlace de Workload
+  Identity (pendiente 158), Binary Authorization con una imagen de GKE (DPG §4.2) y la
+  replicación del bucket de doble región (runbook 04, paso 8).
+- **Sigue siendo diseño.** Memorystore, Filestore, el balanceador interno y Backup and DR,
+  apagados por costo y por el gravamen de la bóveda (DPG §2.4); VPC-SC, solo con organización
+  (DPG §4.2).
 
 ![Aplicación y datos de prod: del usuario a la base de datos](img/03-aplicacion-y-datos.png)
 

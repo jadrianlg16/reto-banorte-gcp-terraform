@@ -1,11 +1,25 @@
 # Diagrama 4: seguridad, operación y continuidad
 
 Quién puede cambiar qué, cómo nos enteramos de un cambio o una falla, cómo se apagan dev y qa
-de noche y cómo se recupera prod en `us-east4`. Es el diseño. El 2026-12-02 se aplicaron en el
-proyecto real la auditoría, las alertas y el monitoreo, y `drift.yml` corrió una vez
-([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)); el apagado de noche, Backup
-and DR y la DR no se aplicaron, y los objetivos de RPO y RTO no se han medido. El pipeline tiene su propio
-[diagrama 5](05-pipeline.md).
+de noche y cómo se recupera prod en `us-east4`. El PNG dibuja el diseño; la protección del estado
+y SCC van punteadas porque solo existen con organización. El pipeline tiene su propio
+[diagrama 5](05-pipeline.md). Estado al 2026-12-03
+([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md), DPG):
+
+- **Desplegado y verificado.** La auditoría, el sink, el bucket de logs, nueve métricas de log y
+  sus nueve alertas; por entorno, sus alertas, SLO y tablero (DPG §4.2). `drift.yml` con la DR y
+  GKE encendidos: las ocho raíces sin cambios y 0 recursos no administrados (DPG §4.1). Simulacro
+  de DR del 3 dic en el proyecto nuevo, sin GKE y sin la vuelta: `replica_lag` 0 s, promoción en
+  46 s, `apply.yml` con `dr_active` en 12:06, RTO 18:01 (meta 4 h) y RPO estimado 0 s (meta
+  15 min) ([runbook 04](../runbooks/04-conmutacion-a-dr.md); DPG §4.1). La VPN de DR, con sus
+  sesiones BGP en `UP` (DPG §4.2). El CIS se mide con Prowler en lugar de SCC: 0 críticos y 0
+  altos sin silenciar (DPG §4.1).
+- **Sin comprobar.** Que lleguen los registros al bucket y los correos de las alertas (DPG §4.2).
+  El 99.9 % es un objetivo de diseño: un despliegue de días no lo mide (DPG §4.1).
+- **Sigue siendo diseño.** Solo con organización: la política de denegación y su etiqueta
+  (pendiente 93) y SCC (ADR 0029 §7). Apagados: el apagado de noche
+  (`off_hours_shutdown.enabled = false`) y los respaldos de Backup and DR y Backup for GKE
+  (`enable_backup = false`), DPG §2.4.
 
 ![Seguridad y operación: quién cambia qué y cómo nos enteramos](img/04-seguridad-y-operacion.png)
 
@@ -21,7 +35,7 @@ flowchart TB
     envs["dev · qa · prod: bnt-tf-net-{env} · bnt-tf-wl-{env}"]
     read["bnt-tf-read: plan, drift, prueba de humo, huérfanos"]
     state[("Bucket de estado multirregión US<br/>un prefijo por raíz · CMEK · versionado")]
-    deny{{"IAM Deny + etiqueta bnt-proteccion = etapa-0<br/>ninguna cuenta borra el bucket, cambia WIF ni pide tokens<br/>nadie crea llaves de cuentas de servicio"}}
+    deny{{"IAM Deny + etiqueta bnt-proteccion = etapa-0<br/>solo con organización (pendiente 93)<br/>ninguna cuenta borra el bucket, cambia WIF ni pide tokens<br/>nadie crea llaves de cuentas de servicio"}}
   end
   gha -- "OIDC" --> wif
   wif --> common
@@ -34,7 +48,7 @@ flowchart TB
     sink["Sink de proyecto → bucket bnt-common-ops-audit-logs<br/>CMEK logs · retención 365 días"]
     alerts["Alertas de auditoría del CIS 2.5 a 2.12<br/>métricas de log → correo security_alert_email"]
     contacts["Contactos esenciales (CIS 1.17)"]
-    scc["Security Command Center<br/>activación manual en el proyecto<br/>notificación opcional a Pub/Sub"]
+    scc["Security Command Center<br/>solo con organización; activación manual<br/>sin organización, el CIS se mide con Prowler<br/>notificación opcional a Pub/Sub"]
     runsa["Cuentas de ejecución bnt-{env}-app-{uso}<br/>gke-nodes · workload · mig · run · sched"]
   end
   audit --> sink
@@ -79,7 +93,10 @@ flowchart TB
   leen ([diagrama 1](01-organizacion-gobierno-acceso.md)).
 - **Protección del estado.** La política de denegación, con cuatro reglas, y la etiqueta (ADR
   0029 §5). La regla 4 niega a todos, también a la persona dueña, crear llaves de cuentas de
-  servicio. Si las etiquetas no funcionan en el proyecto (HYPOTHESIS sin organización),
+  servicio. Todo eso solo existe con organización: sin ella `roles/iam.denyAdmin` no se puede
+  dar (pendiente 93), y el proyecto real va con `enable_deny_policy` y `enable_protection_tags`
+  en `false` (ADR 0029 §5, enmienda del 2026-12-02). Con organización, si las etiquetas no
+  funcionan en el proyecto,
   `enable_protection_tags = false` deja solo las tres reglas sin etiqueta, y la protección del
   estado queda en que ninguna cuenta tiene `storage.admin` ni `projectIamAdmin` sin condición
   (`stages/0-bootstrap/README.md`).
@@ -87,9 +104,12 @@ flowchart TB
   registros de acceso a datos valen para los tres entornos. Un sink de proyecto los copia al
   bucket de logs con CMEK; una exclusión evita que el sink exporte los accesos al propio bucket.
   Las alertas de auditoría existen una sola vez, en `1-base`.
-- **SCC.** Se activa a mano en el proyecto ([runbook 01](../runbooks/01-arranque-etapa-0.md)).
-  La notificación a Pub/Sub de `1-base` está apagada por defecto
-  (`enable_scc_notification = false`). Que SCC funcione sin organización es HYPOTHESIS.
+- **SCC.** Con organización, se activa a mano en el proyecto
+  ([runbook 01](../runbooks/01-arranque-etapa-0.md)). Sin organización no se puede: Google pide
+  que el proyecto esté asociado a una organización
+  ([`escaneo-cis-prowler.md`](../escaneo-cis-prowler.md) §1; ADR 0029 §7, enmienda del
+  2026-12-03), y el CIS se mide con Prowler. La notificación a Pub/Sub de `1-base` está apagada
+  por defecto (`enable_scc_notification = false`).
 - **Apagado fuera de horario.** Solo dev y qa (prod lo rechaza). Cloud SQL y los pools de GKE con
   trabajos de Cloud Scheduler; el MIG con un programa de escalado; Cloud Run ya escala a cero.
   La cuenta `sched` la crea `1-base` en los entornos de `off_hours_environments` y le da el rol

@@ -1,10 +1,19 @@
 # Diagrama 5: pipeline
 
 Cómo llega un cambio de un pull request a los tres entornos, cómo se detecta el drift y cómo se
-destruye un entorno de prueba. Es el diseño. El 2026-12-02 corrieron contra el proyecto real
-`apply.yml` (hasta la primera ejecución en verde de los tres entornos, 46941537473), `pr.yml` en
-los PR de los arreglos y `drift.yml` (46974125950); `destroy.yml` todavía no
-([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md)).
+destruye un entorno de prueba. El PNG dibuja el diseño. Estado al 2026-12-03
+([`despliegue-prueba-gratuita.md`](../despliegue-prueba-gratuita.md), DPG):
+
+- **Verificado.** `apply.yml` desde cero en un proyecto nuevo, en verde a la primera: 53:23
+  desde el primer comando de `0-bootstrap` (DPG §4.1). El PR #16 de prueba, con una dirección que
+  viola dos políticas: Conftest dio `29 tests, 26 passed, 0 warnings, 3 failures` y `plan-gate`
+  quedó en rojo; se cerró sin integrar (DPG §4.1). `drift.yml` con la DR y GKE: las ocho raíces
+  con `No changes` y 0 recursos no administrados (DPG §4.1). `destroy.yml` de dev, en el
+  proyecto del 2 dic, en verde con la búsqueda de huérfanos (DPG §4.1).
+- **Diferente del diseño en la prueba.** Los entornos `common` y `prod` no tienen revisores
+  requeridos: decisión del dueño del 25 nov (DPG §5). Aparte, `main` no tiene protección
+  (decisión D13, DPG §5): con el PR #16 se demuestra la comprobación en rojo, no que GitHub
+  impida el merge. Sin el secreto `INFRACOST_API_KEY`, `pr.yml` omite el costo (DPG §5).
 
 ![Pipeline: de un pull request a los tres entornos](img/05-pipeline.png)
 
