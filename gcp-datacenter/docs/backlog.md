@@ -23,9 +23,9 @@ cambios y con 0 recursos no administrados: 46974125950). Las tareas cerradas ese
 **Hecho**, **Decidido** o **En parte** con su evidencia; el detalle está en
 [`despliegue-prueba-gratuita.md`](despliegue-prueba-gratuita.md) y en
 [`plan-cierre.md`](plan-cierre.md). El PR que viola una política quedó en rojo (G9) y dev se
-destruyó (G10, con la búsqueda de huérfanos en rojo por un respaldo retenido). Siguen abiertos:
-borrar el proyecto el viernes 4 dic (decisión del dueño del 2 dic) y volver el repositorio a
-privado (G20).
+destruyó (G10, con la búsqueda de huérfanos en rojo por un respaldo retenido). El 3 dic por la
+noche se desvinculó la facturación y se cerraron los dos proyectos de la prueba; el repositorio
+se queda público por decisión del dueño (G20).
 
 Cuando se cierre una tarea, márcala con la fecha y la evidencia (enlace a la ejecución, PR o
 captura), igual que en [`pendientes-apply.md`](pendientes-apply.md). Las rutas son relativas a
@@ -117,7 +117,7 @@ Las etapas 1 a 3 solo las aplica el pipeline. La etapa 0 es la única manual
 | G17 | P1 | **En curso** (rama `verif/2026-12-02`): al 2026-12-02, de 149 puntos de las secciones 1 a 3, 25 con "Verificado el", 20 solo "Verificado en parte" y 9 con "Falló el"; los marcadores de la §4 se revisaron contra el código de `679ead0`. Marcar cada punto de `pendientes-apply.md` comprobado y cada marcador `VERIFICAR-EN-APPLY` resuelto | Puntos, al 24 nov 2026 (código de `a3d1f62`): 124 abiertos de 149 (15 obsoletos y 10 resueltos en el código), con los comandos del inicio de `pendientes-apply.md`: `grep -cE '^\*\*[0-9]+\. ' docs/pendientes-apply.md` y los mismos filtrados por `Obsoleto por el ADR 0029` y `Resuelto en el código`. Marcadores: 136 líneas en los `.tf` (`grep -rn "VERIFICAR-EN-APPLY" modules stages --include=*.tf \| wc -l`, desde `gcp-datacenter/`) y 118 filas en la §4 de `pendientes-apply.md` (`verificar_marcadores.py`: "malas: 0; marcadores sin fila: 0"); los de `envs/*` cuentan una vez por los tres entornos |
 | G18 | P2 | Regenerar al menos un plan de ejemplo de Conftest por regla desde un plan real | Pendientes, §5, "Planes de ejemplo de Conftest"; puntos 146 y 147 |
 | G19 | P2 | Terratest y prueba de extremo a extremo contra GCP, de preferencia en un proyecto de pruebas aparte | Pendientes, §5, "Terratest y prueba de extremo a extremo sin ejecutar" (puntos 119, 120, 145, 148 y 149); `terratest.yml` en verde |
-| G20 | P0 | **Pendiente:** borrar el proyecto el viernes 4 dic (decisión del dueño del 2 dic; dev ya destruido) y volver el repositorio a privado (`plan-cierre.md`, fase 8). Apagar todo al terminar: `destroy.yml` de dev y qa; después, la persona dueña borra el proyecto o desmonta a mano el hub, `1-base` y la etapa 0, y desvincula la facturación | Costo en cero |
+| G20 | P0 | **Hecho** el 2026-12-03 a las 23:17, un día antes de lo planeado, por decisión del dueño (`plan-cierre.md`, fase 8). Primero `GCP_ENABLED=false`. Después, la facturación desvinculada de los dos proyectos (el del 2 dic y el nuevo del 3 dic) con `gcloud billing projects unlink`, como recomienda Google antes de cerrar. Por último, los dos cerrados con `gcloud projects delete`. `gcloud projects describe` da `DELETE_REQUESTED` en los dos, y la cuenta de facturación ya no los lista. Se borran del todo a los 30 días. No se hicieron el destroy de qa (8.1) ni la copia de los estados (8.2). El repositorio **se queda público** por decisión del dueño del 3 dic (8.6) | Costo en cero |
 
 De los nueve criterios de aceptación del README, solo "cada módulo tiene README, ejemplo y prueba"
 está demostrado completo sin GCP. Los otros ocho se cierran con G6, G7, G9, G10, G11, G12, G14 y

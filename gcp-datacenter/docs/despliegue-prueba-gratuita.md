@@ -47,9 +47,10 @@ Resultado al 2026-12-02: las cuatro etapas aplicadas en el proyecto, con las eta
 por el pipeline; Cloud Run detrás del balanceador con certificado válido en dev y prod; `drift.yml`
 sin cambios y sin recursos no administrados; un PR que viola dos políticas, en rojo; y dev
 destruido por `destroy.yml` (28 recursos), con la búsqueda de huérfanos en rojo por un respaldo
-retenido de Cloud SQL que después se borró a mano (§4 y §6). Por decisión del dueño, qa, prod, el
-hub y `1-base` siguen encendidos hasta el viernes 4 dic; ese día se borra el proyecto y el
-repositorio vuelve a privado (`plan-cierre.md`, fase 8).
+retenido de Cloud SQL que después se borró a mano (§4 y §6). qa, prod, el hub y `1-base`
+siguieron encendidos hasta la noche del 3 dic. Ese día se desvinculó la facturación y se cerraron
+este proyecto y el nuevo del 3 dic (§3; `plan-cierre.md`, fase 8). El repositorio se queda público
+por decisión del dueño (§1.4).
 
 ---
 
@@ -100,8 +101,9 @@ medido. El 2026-12-02 el escenario B se aplicó entero sin un error de estas cuo
 ### 1.4 Repositorio público temporal
 
 El dueño hizo público el repositorio el 25 nov 2026 para poder tener entornos de GitHub con
-GitHub Free ([guía](guia-colaborador-gcp.md), sección D.1; [`pipeline.md`](pipeline.md) §4). Se
-vuelve a privado al terminar (`plan-cierre.md`, fase 8). Mientras tanto:
+GitHub Free ([guía](guia-colaborador-gcp.md), sección D.1; [`pipeline.md`](pipeline.md) §4). El
+plan era volverlo a privado al terminar (`plan-cierre.md`, fase 8). El 3 dic, al cerrar los
+proyectos, el dueño decidió dejarlo público. Mientras siga público:
 
 - Los registros de Actions son públicos. `GCP_TFVARS_JSON` entra a los pasos por `env:`
   (`.github/workflows/_terraform-root.yml:145`, `:180`, `:293`, `:333`), así que los registros
@@ -224,6 +226,8 @@ Fuentes: `git log` de `main`, los ADR y `gh run view`. Fechas de los commits (UT
 | 2026-12-02, 16:09 | `GCP_DISABLED_ENVS=dev` y destroy de dev: 28 recursos destruidos; la búsqueda de huérfanos, en rojo por el respaldo retenido de Cloud SQL | Criterio "`destroy` de dev sin huérfanos" | `destroy.yml` 46981969680 |
 | 2026-12-02, 19:13 | Respaldo retenido de dev borrado a mano con el sí del dueño; segundo intento de la búsqueda (19:37), en rojo por la entrada que Cloud Asset no quita | §4.1, §6 | `gcloud sql backups delete`; 46981969680, intento 2 |
 | 2026-12-02 | Este documento y los registros de `pendientes-apply.md` al día con el despliegue | — | Rama `verif/2026-12-02` |
+| 2026-12-03, 09:06 | `drift.yml` programado en el proyecto nuevo, en rojo. Las raíces no tienen cambios, pero hay 1 recurso no administrado: una verificación de disponibilidad de dev (`monitoring.googleapis.com/UptimeCheckConfig`, `bnt-dev-ops-uptime-web-…`). No se investigó antes de cerrar el proyecto; la anterior de las 05:07 estaba en verde | — | `drift.yml` 47134443857 |
+| 2026-12-03, 23:16 | Cierre de la prueba. Primero `GCP_ENABLED=false`. Después, la facturación desvinculada de los dos proyectos (el del 2 dic y el nuevo). Por último, los dos cerrados con `gcloud projects delete`. Antes de cerrar seguían encendidos 14 VM (6 de nodos de GKE), 6 instancias de Cloud SQL, 2 clústeres de GKE, 4 servicios de Cloud Run y 12 túneles de VPN. Los dos quedan en `DELETE_REQUESTED`; se pueden restaurar 30 días, y los buckets quizá solo 7. El repositorio se queda público | Costo en cero, un día antes de lo planeado, por decisión del dueño. Google: "Shutting down a project stops all billing and resource usage" ([delete-restore-projects](https://cloud.google.com/resource-manager/docs/delete-restore-projects)) | `gcloud billing projects unlink`; `gcloud projects delete`; `gcloud projects describe` → `DELETE_REQUESTED`; `gcloud billing projects list` ya no los lista |
 
 ---
 
