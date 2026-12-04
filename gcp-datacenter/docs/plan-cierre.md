@@ -399,6 +399,22 @@ Hacer 6.6 **después** de grabar la consola (6.2): el recorrido enseña dev.
 Movida al viernes 4 dic por decisión del dueño del 2026-12-02 (enmienda a D14): queda crédito, así
 que qa, prod, el hub y `1-base` siguen encendidos hasta ese día.
 
+**Hecha el 2026-12-03 a las 23:17**, un día antes, por decisión del dueño. Aplica a los dos
+proyectos: el del 2 dic y el nuevo del 3 dic.
+
+- **8.3 y 8.4, hechos.** La facturación se desvinculó *antes* de cerrar, como recomienda Google
+  ([delete-restore-projects](https://cloud.google.com/resource-manager/docs/delete-restore-projects)).
+  Esa página también resuelve la HYPOTHESIS de 8.4: "Shutting down a project stops all billing and
+  resource usage". No hubo gravámenes (`gcloud alpha resource-manager liens list`: 0 en los dos).
+- **8.1 y 8.2, no se hicieron.** No hubo destroy de qa (8.1), y tampoco se copiaron los estados ni
+  los logs (8.2). Los proyectos se pueden restaurar 30 días, y los buckets quizá solo 7.
+- **8.5, no se hizo.** Variables y registros siguen igual.
+- **8.6, no.** El dueño decidió dejar el repositorio público.
+- **8.7.** Lo cubre el PR `fix/cierre-2026-12-03`, que también sube la entrega final a
+  `entregas/final/`, sin los videos.
+
+El detalle está en `despliegue-prueba-gratuita.md` §3 y en el backlog, G20.
+
 | # | Paso | Quién | Nota |
 |---|---|---|---|
 | 8.1 | **[GitHub]** `gh variable set GCP_DISABLED_ENVS --body "dev,qa"`; `gh workflow run destroy.yml --ref main -f entorno=qa -f confirmacion=qa` | Usuario | Opcional si se va a borrar el proyecto enseguida; suma evidencia |

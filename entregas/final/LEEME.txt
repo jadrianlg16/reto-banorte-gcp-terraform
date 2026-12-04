@@ -1,0 +1,45 @@
+ENTREGA FINAL · Datacenter de Banorte en Google Cloud con Terraform
+Equipo 2 · TC3003B, Grupo 502 · Socio formador: Banorte · 3 de diciembre de 2026
+
+Contenido de esta carpeta
+-------------------------
+
+01-presentacion/
+  Presentacion-Equipo2-Datacenter-Banorte-GCP.pdf   14 láminas, 16:9.
+  Presentacion-Equipo2-Datacenter-Banorte-GCP.pptx  Las mismas 14 láminas como imagen a pantalla
+                                                    completa, con las notas del presentador
+                                                    (duración, quién presenta y fuentes).
+  Para presentar: 5 a 10 minutos en total; la lámina 9 ("Demo") da paso al video.
+
+02-reporte-final/
+  Reporte-final-Equipo2-Datacenter-GCP-Terraform.docx  Mismo formato que el reporte de las
+  Reporte-final-Equipo2-Datacenter-GCP-Terraform.pdf   Fases 1 y 2, actualizado al 3 dic. 32 págs.
+  Pendiente del equipo: llenar los campos "[completar: …]" y "[confirmar …]" (roles, bitácora,
+  contacto de Banorte, entrega en Canvas). Ninguna fuente dice quién hizo qué, así que no se
+  inventó.
+
+03-diagramas/
+  Diagramas-explicados-Equipo2-Banorte.pdf  Los 5 diagramas de arquitectura con el estado al
+                                            3 dic 2026 (punteado: sin desplegar), cada uno con
+                                            qué muestra, por qué está cada pieza, qué se verificó
+                                            y cómo se lee. 18 págs.
+
+04-guia-del-proyecto/
+  Guia-del-proyecto-Equipo2-Banorte.pdf  Todo el proyecto explicado para prepararse: el reto,
+                                         la arquitectura, el despliegue real, las 29 decisiones,
+                                         lo que falta, y el capítulo 16 con el guion de cada
+                                         lámina, las cifras que hay que saber y 24 preguntas
+                                         probables con su respuesta. 58 págs.
+
+05-video/  (no está en el repositorio)
+  Los dos videos de la demo (4:55 y la versión acelerada de 20 s, 44 MB en total) se
+  quedaron fuera del repositorio por su tamaño; los guarda el equipo junto con la entrega.
+
+Notas
+-----
+- Ningún documento incluye identificadores del proyecto de Google Cloud, de facturación ni del
+  repositorio; los recursos se nombran por su convención (bnt-<entorno>-…).
+- Lo medido y lo que sigue siendo diseño están separados en todos los documentos. Sin medir:
+  el 99.9 % de disponibilidad, una carga de GKE restaurada y la vuelta de la DR a us-central1.
+- La documentación técnica completa (README, runbooks, ADR, pruebas) vive en el repositorio
+  del equipo, carpeta gcp-datacenter/.
