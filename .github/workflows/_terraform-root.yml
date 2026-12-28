@@ -168,7 +168,7 @@ jobs:
       # Cuenta de lectura (tf-read): acepta tokens de cualquier trabajo del repositorio, también
       # de este, que no tiene entorno de GitHub (ADR 0029 §3).
       - name: Autenticar con Workload Identity Federation (cuenta de lectura)
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_AUDIT_SERVICE_ACCOUNT }}
@@ -356,7 +356,7 @@ jobs:
       # workflow_dispatch y del entorno de GitHub de este trabajo (attribute.deploy,
       # stages/0-bootstrap/wif.tf; ADR 0029 §3).
       - name: Autenticar con Workload Identity Federation (cuenta de la raíz)
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ fromJSON(vars.GCP_STAGE_SERVICE_ACCOUNTS)[inputs.stage] }}
